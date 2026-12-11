@@ -307,8 +307,8 @@
     const scene = new THREE.Scene();
     scene.background = new THREE.Color(0x161920);
 
-    const camera = new THREE.PerspectiveCamera(65, window.innerWidth / window.innerHeight, 0.05, 120);
-    const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: "high-performance" });
+    const camera = new THREE.PerspectiveCamera(65, window.innerWidth / window.innerHeight, 0.12, 80);
+    const renderer = new THREE.WebGLRenderer({ antialias: true, logarithmicDepthBuffer: true, powerPreference: "high-performance" });
     renderer.setSize(window.innerWidth, window.innerHeight);
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -500,20 +500,36 @@
         modelRoot.position.set(-scaledCenter.x, -scaledBox.min.y, -scaledCenter.z);
         modelRoot.updateMatrixWorld(true);
 
-        // Apply clipping plane & double-sided safe rendering across all materials
+        // Apply clipping plane, restore back-face culling to stop floor z-fighting,
+        // and separate textured floor surfaces cleanly from any coplanar underside planes
+        const meshBox = new THREE.Box3();
         modelRoot.traverse((child) => {
           if (child.isMesh) {
             const mats = Array.isArray(child.material) ? child.material : [child.material];
+            let hasTexture = false;
             mats.forEach((m) => {
               if (!m) return;
               m.clippingPlanes = [ceilingClipPlane];
               m.clipShadows = true;
-              m.side = THREE.DoubleSide;
+              if (m.map) hasTexture = true;
               if (m.opacity < 0.99) {
                 m.transparent = true;
                 m.depthWrite = false;
+                m.side = THREE.DoubleSide;
+              } else {
+                // Cull downward-facing room undersides so they never z-fight with the floor above
+                m.side = THREE.FrontSide;
               }
             });
+
+            // If this mesh is a flat floor surface near y = 0, lift textured floors by 2 mm
+            // so they always win depth testing over any coplanar untextured subfloor quad
+            if (hasTexture) {
+              meshBox.setFromObject(child);
+              if (meshBox.min.y > -0.05 && meshBox.max.y < 0.03 && (meshBox.max.y - meshBox.min.y) < 0.02) {
+                child.position.y += 0.002;
+              }
+            }
           }
         });
 
