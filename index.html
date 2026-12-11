@@ -114,25 +114,26 @@
       margin: 0 2px;
     }
 
-    /* Field of View (Zoom) Control */
-    .fov-control {
+    /* Slider Controls (Eye Level & Field of View) */
+    .slider-control {
       display: flex;
       align-items: center;
-      gap: 7px;
+      gap: 6px;
       padding: 0 4px 0 8px;
     }
-    .fov-label {
+    .slider-label {
       font-size: 0.78rem;
       font-weight: 600;
       color: #9ca3af;
       letter-spacing: 0.03em;
+      white-space: nowrap;
     }
-    #fov-slider {
-      width: 96px;
+    .hud-slider {
+      width: 82px;
       accent-color: #3b82f6;
       cursor: pointer;
     }
-    .fov-readout {
+    .slider-readout {
       min-width: 44px;
       padding: 5px 7px;
       font-size: 0.80rem;
@@ -267,8 +268,8 @@
       .help-pill { display: none; }
       .rooms-panel { width: 176px; top: 64px; }
       .btn { padding: 6px 9px; font-size: 0.78rem; }
-      #fov-slider { width: 68px; }
-      .fov-readout { min-width: 38px; padding: 4px 5px; font-size: 0.76rem; }
+      .hud-slider { width: 56px; }
+      .slider-readout { min-width: 38px; padding: 4px 5px; font-size: 0.76rem; }
     }
   </style>
 
@@ -304,10 +305,16 @@
       <button id="btn-doors-preset" class="btn" title="Cycle all doors: Default / All Open / All Closed">Doors: Default</button>
     </div>
     <div class="panel">
-      <div class="fov-control" title="Field of View: drag right to zoom out (wider angle)">
-        <span class="fov-label">FOV</span>
-        <input id="fov-slider" type="range" min="45" max="105" step="1" value="65" aria-label="Field of view angle" />
-        <button id="fov-value" class="btn fov-readout" title="Click to reset FOV to 65°">65°</button>
+      <div class="slider-control" title="Eye Level: adjust viewpoint height (or press Q / E)">
+        <span class="slider-label">Eye</span>
+        <input id="eye-slider" class="hud-slider" type="range" min="18" max="102" step="1" value="64" aria-label="Eye level elevation" />
+        <button id="eye-value" class="btn slider-readout" title="Click to reset eye level to 5'4&quot;">5'4"</button>
+      </div>
+      <div class="divider"></div>
+      <div class="slider-control" title="Field of View: drag right to zoom out (wider angle)">
+        <span class="slider-label">FOV</span>
+        <input id="fov-slider" class="hud-slider" type="range" min="45" max="105" step="1" value="65" aria-label="Field of view angle" />
+        <button id="fov-value" class="btn slider-readout" title="Click to reset FOV to 65°">65°</button>
       </div>
       <div class="divider"></div>
       <button id="btn-reset" class="btn">Reset View</button>
@@ -320,7 +327,7 @@
 
   <div class="hud-bottom">
     <div id="help-text" class="help-pill">
-      <b>Walkthrough:</b> Drag to look &middot; <b>Click any door</b> to open/close &middot; <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> walk &middot; <kbd>-</kbd>/<kbd>+</kbd> zoom out/in &middot; Double-click floor to teleport
+      <b>Walkthrough:</b> <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> walk &middot; <kbd>&uarr;</kbd><kbd>&darr;</kbd><kbd>&larr;</kbd><kbd>&rarr;</kbd> or <kbd>I</kbd><kbd>J</kbd><kbd>K</kbd><kbd>L</kbd> / drag to look &middot; <kbd>Q</kbd>/<kbd>E</kbd> eye height &middot; <kbd>-</kbd>/<kbd>+</kbd> FOV &middot; <b>Click door</b> to toggle
     </div>
     <div id="walk-pad" class="walk-pad" aria-label="Walk controls">
       <div class="pad-empty"></div>
@@ -342,8 +349,16 @@
     // CONFIGURATION & EXACT HOME.XML GEOMETRY CONSTANTS
     // =========================================================================
     const MODEL_URL = "./apartment.glb";
-    const EYE_HEIGHT_M = 1.62;
+    const DEFAULT_EYE_IN = 64;       // 5'4" (~1.63 m)
+    const MIN_EYE_IN = 18;           // 1'6" (~0.46 m)
+    const MAX_EYE_IN = 102;          // 8'6" (~2.59 m, below 9' ceiling)
+    const INCH_TO_M = 0.0254;
+    let eyeHeightIn = DEFAULT_EYE_IN;
+    let eyeHeightM = eyeHeightIn * INCH_TO_M;
+
     const WALK_SPEED = 2.4;
+    const LOOK_SPEED = 1.45;         // rad/sec for keyboard pan/rotate
+    const EYE_KEY_SPEED_IN = 42;     // inches/sec for Q/E height adjustment
     const SPRINT_MULT = 2.0;
     const DEFAULT_FOV = 65;
     const MIN_FOV = 45;
@@ -934,7 +949,7 @@
     let pitch = 0;
     const euler = new THREE.Euler(0, 0, 0, "YXZ");
 
-    const keys = { forward: false, backward: false, left: false, right: false, shift: false, up: false, down: false };
+    const keys = { forward: false, backward: false, left: false, right: false, lookUp: false, lookDown: false, lookLeft: false, lookRight: false, shift: false, up: false, down: false };
     let isDraggingLook = false;
     let pointerDownX = 0;
     let pointerDownY = 0;
@@ -942,7 +957,7 @@
     let lastPointerY = 0;
     let transition = null;
 
-    function uvToWorld(u, v, y = EYE_HEIGHT_M) {
+    function uvToWorld(u, v, y = eyeHeightM) {
       const x = modelBox.min.x + u * modelSize.x;
       const z = modelBox.min.z + v * modelSize.z;
       return new THREE.Vector3(x, modelBox.min.y + y, z);
@@ -964,8 +979,8 @@
       if (!modelRoot) return;
       if (mode !== "walk") setMode("walk");
 
-      const endPos = uvToWorld(preset.u, preset.v, EYE_HEIGHT_M);
-      const lookTarget = uvToWorld(preset.lookU, preset.lookV, EYE_HEIGHT_M);
+      const endPos = uvToWorld(preset.u, preset.v, eyeHeightM);
+      const lookTarget = uvToWorld(preset.lookU, preset.lookV, eyeHeightM);
       const dx = lookTarget.x - endPos.x;
       const dz = lookTarget.z - endPos.z;
       const endYaw = Math.atan2(-dx, -dz);
@@ -1023,7 +1038,7 @@
         orbit.update();
         if (!ceilingsHidden) setCeilingsHidden(true);
       } else {
-        helpEl.innerHTML = "<b>Walkthrough:</b> Drag to look &middot; <b>Click any door</b> to open/close &middot; <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> walk &middot; <kbd>-</kbd>/<kbd>+</kbd> zoom out/in &middot; Double-click floor to teleport";
+        helpEl.innerHTML = "<b>Walkthrough:</b> <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> walk &middot; <kbd>&uarr;</kbd><kbd>&darr;</kbd><kbd>&larr;</kbd><kbd>&rarr;</kbd> or <kbd>I</kbd><kbd>J</kbd><kbd>K</kbd><kbd>L</kbd> / drag to look &middot; <kbd>Q</kbd>/<kbd>E</kbd> eye height &middot; <kbd>-</kbd>/<kbd>+</kbd> FOV &middot; <b>Click door</b> to toggle";
         if (ceilingsHidden) setCeilingsHidden(false);
         if (camera.position.y > modelBox.min.y + modelSize.y + 0.5) {
           flyToRoom(ROOM_PRESETS[0], true);
@@ -1237,7 +1252,7 @@
       if (floorHit) {
         transition = {
           startPos: camera.position.clone(),
-          endPos: new THREE.Vector3(floorHit.point.x, modelBox.min.y + EYE_HEIGHT_M, floorHit.point.z),
+          endPos: new THREE.Vector3(floorHit.point.x, modelBox.min.y + eyeHeightM, floorHit.point.z),
           startYaw: yaw,
           endYaw: yaw,
           startPitch: pitch,
@@ -1257,8 +1272,38 @@
       camera.position.addScaledVector(fwd, step);
     }, { passive: false });
 
+    const eyeSlider = document.getElementById("eye-slider");
+    const eyeValueBtn = document.getElementById("eye-value");
     const fovSlider = document.getElementById("fov-slider");
     const fovValueBtn = document.getElementById("fov-value");
+
+    function formatFeetInches(totalIn) {
+      const rounded = Math.round(totalIn);
+      const ft = Math.floor(rounded / 12);
+      const rem = rounded % 12;
+      return `${ft}'${rem}"`;
+    }
+
+    function setEyeHeightInches(inches, moveCamera = true) {
+      eyeHeightIn = Math.max(MIN_EYE_IN, Math.min(MAX_EYE_IN, inches));
+      eyeHeightM = eyeHeightIn * INCH_TO_M;
+      const rounded = Math.round(eyeHeightIn);
+      eyeSlider.value = String(rounded);
+      eyeValueBtn.textContent = formatFeetInches(rounded);
+      eyeValueBtn.classList.toggle("active", rounded !== DEFAULT_EYE_IN);
+
+      if (moveCamera && mode === "walk" && modelRoot) {
+        camera.position.y = modelBox.min.y + eyeHeightM;
+        if (transition) {
+          transition.startPos.y = camera.position.y;
+          transition.endPos.y = camera.position.y;
+        }
+      }
+    }
+
+    eyeSlider.addEventListener("input", () => setEyeHeightInches(Number(eyeSlider.value), true));
+    eyeSlider.addEventListener("change", () => eyeSlider.blur());
+    eyeValueBtn.addEventListener("click", () => setEyeHeightInches(DEFAULT_EYE_IN, true));
 
     function setFov(deg) {
       const clamped = Math.round(Math.max(MIN_FOV, Math.min(MAX_FOV, deg)));
@@ -1270,9 +1315,16 @@
     }
 
     fovSlider.addEventListener("input", () => setFov(Number(fovSlider.value)));
+    fovSlider.addEventListener("change", () => fovSlider.blur());
     fovValueBtn.addEventListener("click", () => setFov(DEFAULT_FOV));
 
+    function clearAllKeys() {
+      Object.keys(keys).forEach((k) => { keys[k] = false; });
+    }
+    window.addEventListener("blur", clearAllKeys);
+
     window.addEventListener("keydown", (e) => {
+      if (e.target && e.target.tagName === "INPUT") return;
       if (!e.ctrlKey && !e.metaKey && !e.altKey) {
         if (e.code === "Minus" || e.code === "NumpadSubtract") {
           setFov(camera.fov + 5); // Zoom out (wider FOV)
@@ -1283,23 +1335,32 @@
           return;
         }
       }
+      if (e.code.startsWith("Arrow")) e.preventDefault();
       switch (e.code) {
-        case "KeyW": case "ArrowUp":    keys.forward = true; break;
-        case "KeyS": case "ArrowDown":  keys.backward = true; break;
-        case "KeyA": case "ArrowLeft":  keys.left = true; break;
-        case "KeyD": case "ArrowRight": keys.right = true; break;
-        case "ShiftLeft": case "ShiftRight": keys.shift = true; break;
+        case "KeyW": keys.forward = true; break;
+        case "KeyS": keys.backward = true; break;
+        case "KeyA": keys.left = true; break;
+        case "KeyD": keys.right = true; break;
+        case "ArrowUp":    case "KeyI": keys.lookUp = true; break;
+        case "ArrowDown":  case "KeyK": keys.lookDown = true; break;
+        case "ArrowLeft":  case "KeyJ": keys.lookLeft = true; break;
+        case "ArrowRight": case "KeyL": keys.lookRight = true; break;
+        case "ShiftLeft":  case "ShiftRight": keys.shift = true; break;
         case "KeyE": keys.up = true; break;
         case "KeyQ": keys.down = true; break;
       }
     });
     window.addEventListener("keyup", (e) => {
       switch (e.code) {
-        case "KeyW": case "ArrowUp":    keys.forward = false; break;
-        case "KeyS": case "ArrowDown":  keys.backward = false; break;
-        case "KeyA": case "ArrowLeft":  keys.left = false; break;
-        case "KeyD": case "ArrowRight": keys.right = false; break;
-        case "ShiftLeft": case "ShiftRight": keys.shift = false; break;
+        case "KeyW": keys.forward = false; break;
+        case "KeyS": keys.backward = false; break;
+        case "KeyA": keys.left = false; break;
+        case "KeyD": keys.right = false; break;
+        case "ArrowUp":    case "KeyI": keys.lookUp = false; break;
+        case "ArrowDown":  case "KeyK": keys.lookDown = false; break;
+        case "ArrowLeft":  case "KeyJ": keys.lookLeft = false; break;
+        case "ArrowRight": case "KeyL": keys.lookRight = false; break;
+        case "ShiftLeft":  case "ShiftRight": keys.shift = false; break;
         case "KeyE": keys.up = false; break;
         case "KeyQ": keys.down = false; break;
       }
@@ -1379,6 +1440,16 @@
           if (raw >= 1) transition = null;
         }
 
+        const lookY = (keys.lookLeft ? 1 : 0) - (keys.lookRight ? 1 : 0);
+        const lookP = (keys.lookUp ? 1 : 0) - (keys.lookDown ? 1 : 0);
+        if (lookY !== 0 || lookP !== 0) {
+          transition = null;
+          const rotSpeed = LOOK_SPEED * (keys.shift ? 1.45 : 1.0);
+          yaw += lookY * rotSpeed * dt;
+          pitch += lookP * rotSpeed * dt;
+          applyCameraEuler();
+        }
+
         const f = (keys.forward ? 1 : 0) - (keys.backward ? 1 : 0);
         const s = (keys.right ? 1 : 0) - (keys.left ? 1 : 0);
         if (f !== 0 || s !== 0) {
@@ -1392,10 +1463,7 @@
 
         if (keys.up || keys.down) {
           const vy = (keys.up ? 1 : 0) - (keys.down ? 1 : 0);
-          camera.position.y = Math.max(
-            modelBox.min.y + 0.5,
-            Math.min(modelBox.min.y + 2.55, camera.position.y + vy * 1.2 * dt)
-          );
+          setEyeHeightInches(eyeHeightIn + vy * EYE_KEY_SPEED_IN * dt, true);
         }
       }
 
