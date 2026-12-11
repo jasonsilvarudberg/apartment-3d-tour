@@ -114,6 +114,55 @@
       margin: 0 2px;
     }
 
+    /* Field of View (Zoom) Control */
+    .fov-control {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      padding: 0 4px 0 8px;
+    }
+    .fov-label {
+      font-size: 0.78rem;
+      font-weight: 600;
+      color: #9ca3af;
+      letter-spacing: 0.03em;
+    }
+    #fov-slider {
+      width: 96px;
+      accent-color: #3b82f6;
+      cursor: pointer;
+    }
+    .fov-readout {
+      min-width: 44px;
+      padding: 5px 7px;
+      font-size: 0.80rem;
+      text-align: center;
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* Door Hover Tooltip */
+    #door-tooltip {
+      position: fixed;
+      pointer-events: none;
+      z-index: 50;
+      background: rgba(17, 24, 39, 0.90);
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+      border: 1px solid rgba(147, 197, 253, 0.45);
+      color: #f9fafb;
+      padding: 6px 11px;
+      border-radius: 8px;
+      font-size: 0.80rem;
+      font-weight: 500;
+      white-space: nowrap;
+      box-shadow: 0 6px 18px rgba(0, 0, 0, 0.4);
+      transform: translate(14px, 14px);
+      opacity: 0;
+      transition: opacity 0.12s ease;
+    }
+    #door-tooltip.visible { opacity: 1; }
+    #door-tooltip .hint { color: #93c5fd; margin-left: 6px; font-weight: 400; }
+
     /* Room Picker Sidebar / Drawer */
     .rooms-panel {
       position: fixed;
@@ -182,7 +231,7 @@
       color: #fff;
     }
 
-    /* On-screen Walk Pad (great for mobile & trackpad-only users) */
+    /* On-screen Walk Pad */
     .walk-pad {
       pointer-events: auto;
       display: grid;
@@ -214,9 +263,12 @@
     .pad-btn:active, .pad-btn.pressed { background: #2563eb; }
     .pad-empty { visibility: hidden; }
 
-    @media (max-width: 680px) {
+    @media (max-width: 720px) {
       .help-pill { display: none; }
       .rooms-panel { width: 176px; top: 64px; }
+      .btn { padding: 6px 9px; font-size: 0.78rem; }
+      #fov-slider { width: 68px; }
+      .fov-readout { min-width: 38px; padding: 4px 5px; font-size: 0.76rem; }
     }
   </style>
 
@@ -238,6 +290,8 @@
     <div id="loader-status">Fetching apartment.glb</div>
   </div>
 
+  <div id="door-tooltip"></div>
+
   <div class="hud-top">
     <div class="panel">
       <button id="btn-rooms-toggle" class="btn" title="Show or hide room list">Rooms</button>
@@ -246,8 +300,16 @@
       <button id="btn-orbit" class="btn">Dollhouse</button>
       <div class="divider"></div>
       <button id="btn-ceiling" class="btn" title="Slice off ceilings for top-down inspection">Hide Ceilings</button>
+      <div class="divider"></div>
+      <button id="btn-doors-preset" class="btn" title="Cycle all doors: Default / All Open / All Closed">Doors: Default</button>
     </div>
     <div class="panel">
+      <div class="fov-control" title="Field of View: drag right to zoom out (wider angle)">
+        <span class="fov-label">FOV</span>
+        <input id="fov-slider" type="range" min="45" max="105" step="1" value="65" aria-label="Field of view angle" />
+        <button id="fov-value" class="btn fov-readout" title="Click to reset FOV to 65°">65°</button>
+      </div>
+      <div class="divider"></div>
       <button id="btn-reset" class="btn">Reset View</button>
     </div>
   </div>
@@ -258,7 +320,7 @@
 
   <div class="hud-bottom">
     <div id="help-text" class="help-pill">
-      <b>Walkthrough:</b> Drag to look &middot; <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> or Arrows to walk &middot; <kbd>Shift</kbd> faster &middot; Double-click floor to teleport
+      <b>Walkthrough:</b> Drag to look &middot; <b>Click any door</b> to open/close &middot; <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> walk &middot; <kbd>-</kbd>/<kbd>+</kbd> zoom out/in &middot; Double-click floor to teleport
     </div>
     <div id="walk-pad" class="walk-pad" aria-label="Walk controls">
       <div class="pad-empty"></div>
@@ -277,16 +339,22 @@
     import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 
     // =========================================================================
-    // CONFIGURATION
+    // CONFIGURATION & EXACT HOME.XML GEOMETRY CONSTANTS
     // =========================================================================
     const MODEL_URL = "./apartment.glb";
-    const EYE_HEIGHT_M = 1.62;       // ~5'4" comfortable eye level
-    const WALK_SPEED = 2.4;          // meters/sec
+    const EYE_HEIGHT_M = 1.62;
+    const WALK_SPEED = 2.4;
     const SPRINT_MULT = 2.0;
+    const DEFAULT_FOV = 65;
+    const MIN_FOV = 45;
+    const MAX_FOV = 105;
 
-    // Room camera presets in normalized (u, v) coordinates of the apartment floor plan:
-    //   u: 0 (West) -> 1 (East), v: 0 (North) -> 1 (South)
-    //   lookU, lookV: point the camera looks toward upon arrival
+    // Exact outer bounds of the frame-only apartment in Home.xml centimeters
+    const XML_MIN_X = -19.0500;
+    const XML_MAX_X = 737.8700;
+    const XML_MIN_Y = -532.4457;
+    const XML_MAX_Y = 1662.2564;
+
     const ROOM_PRESETS = [
       { name: "Living Room",    u: 0.29, v: 0.14, lookU: 0.29, lookV: 0.36 },
       { name: "Dining Room",    u: 0.29, v: 0.35, lookU: 0.29, lookV: 0.12 },
@@ -299,6 +367,263 @@
       { name: "Kitchen 1",      u: 0.64, v: 0.88, lookU: 0.86, lookV: 0.88 },
       { name: "Kitchen 2",      u: 0.78, v: 0.77, lookU: 0.82, lookV: 0.70 },
     ];
+
+    const DOOR_SPECS = [
+      {
+            "id": "d_lr_dr",
+            "name": "Living/Dining Double Doors",
+            "type": "french_double",
+            "x": 201.93,
+            "y": 15.875,
+            "width": 182.88,
+            "depth": 35.56,
+            "height": 203.2,
+            "angle": 0.0,
+            "jambFrac": 0.022,
+            "openAngleDeg": 174,
+            "defaultOpen": true
+      },
+      {
+            "id": "d_lr_east",
+            "name": "Living Room East Door",
+            "type": "single",
+            "hinge": "right",
+            "x": 412.7499,
+            "y": -52.07,
+            "width": 83.82,
+            "depth": 19.0502,
+            "height": 203.2,
+            "angle": 1.5708,
+            "jambFrac": 0.045,
+            "openAngleDeg": 90,
+            "defaultOpen": true
+      },
+      {
+            "id": "d_dr_south",
+            "name": "Dining Room South Door",
+            "type": "single",
+            "hinge": "right",
+            "x": 116.8401,
+            "y": 431.1661,
+            "width": 73.66,
+            "depth": 19.0477,
+            "height": 203.2,
+            "angle": 3.14159,
+            "jambFrac": 0.045,
+            "openAngleDeg": 90,
+            "defaultOpen": false
+      },
+      {
+            "id": "d_dr_se",
+            "name": "Dining Room Hallway Door",
+            "type": "single",
+            "hinge": "right",
+            "x": 389.0623,
+            "y": 368.8993,
+            "width": 83.82,
+            "depth": 19.0502,
+            "height": 203.2,
+            "angle": 2.06075,
+            "jambFrac": 0.045,
+            "openAngleDeg": 90,
+            "defaultOpen": true
+      },
+      {
+            "id": "d_gb_hall",
+            "name": "Guest Bedroom Door",
+            "type": "single",
+            "hinge": "right",
+            "x": 468.6301,
+            "y": -102.554,
+            "width": 78.74,
+            "depth": 20.958,
+            "height": 203.2,
+            "angle": 3.14159,
+            "jambFrac": 0.045,
+            "openAngleDeg": 90,
+            "defaultOpen": true
+      },
+      {
+            "id": "d_gb_closet",
+            "name": "Guest Bedroom Closet Door",
+            "type": "single",
+            "hinge": "left",
+            "x": 672.4651,
+            "y": -102.5508,
+            "width": 72.39,
+            "depth": 20.9516,
+            "height": 203.2,
+            "angle": 3.14159,
+            "jambFrac": 0.045,
+            "openAngleDeg": 90,
+            "defaultOpen": false
+      },
+      {
+            "id": "d_front",
+            "name": "Front Door",
+            "type": "single",
+            "hinge": "right",
+            "x": 515.6184,
+            "y": 474.345,
+            "width": 92.71,
+            "depth": 19.0531,
+            "height": 203.2,
+            "angle": 1.5708,
+            "jambFrac": 0.045,
+            "openAngleDeg": 90,
+            "defaultOpen": false
+      },
+      {
+            "id": "d_ncloset",
+            "name": "North Hallway Closet Door",
+            "type": "single",
+            "hinge": "right",
+            "x": 361.9495,
+            "y": 481.3301,
+            "width": 77.47,
+            "depth": 19.049,
+            "height": 203.2,
+            "angle": 4.71239,
+            "jambFrac": 0.045,
+            "openAngleDeg": 90,
+            "defaultOpen": false
+      },
+      {
+            "id": "d_bath2",
+            "name": "Bathroom 2 Door",
+            "type": "single",
+            "hinge": "right",
+            "x": 471.1704,
+            "y": 596.9,
+            "width": 68.58,
+            "depth": 19.0491,
+            "height": 203.2,
+            "angle": 1.5708,
+            "jambFrac": 0.045,
+            "openAngleDeg": 90,
+            "defaultOpen": false
+      },
+      {
+            "id": "d_bath1",
+            "name": "Bathroom 1 Door",
+            "type": "single",
+            "hinge": "left",
+            "x": 471.1692,
+            "y": 776.6051,
+            "width": 72.39,
+            "depth": 19.0483,
+            "height": 203.2,
+            "angle": 4.71239,
+            "jambFrac": 0.045,
+            "openAngleDeg": 90,
+            "defaultOpen": false
+      },
+      {
+            "id": "d_baby",
+            "name": "Baby Bedroom Door",
+            "type": "single",
+            "hinge": "left",
+            "x": 361.9515,
+            "y": 798.83,
+            "width": 81.28,
+            "depth": 19.047,
+            "height": 203.2,
+            "angle": 1.5708,
+            "jambFrac": 0.045,
+            "openAngleDeg": 90,
+            "defaultOpen": true
+      },
+      {
+            "id": "d_baby_cl",
+            "name": "Baby Bedroom Closet Door",
+            "type": "single",
+            "hinge": "right",
+            "x": 118.1101,
+            "y": 954.4048,
+            "width": 71.12,
+            "depth": 19.0503,
+            "height": 203.2,
+            "angle": 3.14159,
+            "jambFrac": 0.045,
+            "openAngleDeg": 90,
+            "defaultOpen": false
+      },
+      {
+            "id": "d_scloset",
+            "name": "South Hallway Closet Door",
+            "type": "single",
+            "hinge": "left",
+            "x": 361.9511,
+            "y": 1005.8401,
+            "width": 76.2,
+            "depth": 19.0522,
+            "height": 203.2,
+            "angle": 4.71239,
+            "jambFrac": 0.045,
+            "openAngleDeg": 90,
+            "defaultOpen": false
+      },
+      {
+            "id": "d_master",
+            "name": "Master Bedroom Door",
+            "type": "single",
+            "hinge": "left",
+            "x": 361.9515,
+            "y": 1158.24,
+            "width": 81.28,
+            "depth": 19.047,
+            "height": 203.2,
+            "angle": 1.5708,
+            "jambFrac": 0.045,
+            "openAngleDeg": 90,
+            "defaultOpen": true
+      },
+      {
+            "id": "d_k1_hall",
+            "name": "Kitchen 1 Hallway Door",
+            "type": "single",
+            "hinge": "left",
+            "x": 416.56,
+            "y": 1224.2792,
+            "width": 78.74,
+            "depth": 19.0484,
+            "height": 203.2,
+            "angle": 0.0,
+            "jambFrac": 0.045,
+            "openAngleDeg": 90,
+            "defaultOpen": true
+      },
+      {
+            "id": "d_k2",
+            "name": "Kitchen 2 Door",
+            "type": "single",
+            "hinge": "right",
+            "x": 553.7201,
+            "y": 1224.2808,
+            "width": 78.74,
+            "depth": 19.0484,
+            "height": 203.2,
+            "angle": 3.14159,
+            "jambFrac": 0.045,
+            "openAngleDeg": 90,
+            "defaultOpen": true
+      },
+      {
+            "id": "d_mudroom",
+            "name": "Mudroom Door",
+            "type": "single",
+            "hinge": "left",
+            "x": 642.6201,
+            "y": 1573.5315,
+            "width": 81.28,
+            "depth": 19.047,
+            "height": 203.2,
+            "angle": 3.14159,
+            "jambFrac": 0.045,
+            "openAngleDeg": 90,
+            "defaultOpen": true
+      }
+];
 
     // =========================================================================
     // SCENE, CAMERA, RENDERER & LIGHTING
@@ -317,7 +642,6 @@
     renderer.localClippingEnabled = true;
     container.appendChild(renderer.domElement);
 
-    // Balanced bright architectural interior lighting
     const hemiLight = new THREE.HemisphereLight(0xfffaf2, 0xb8b2a8, 1.35);
     hemiLight.position.set(0, 15, 0);
     scene.add(hemiLight);
@@ -333,7 +657,6 @@
     const ambientFill = new THREE.AmbientLight(0xffffff, 0.35);
     scene.add(ambientFill);
 
-    // OrbitControls (used in Dollhouse mode)
     const orbit = new OrbitControls(camera, renderer.domElement);
     orbit.enableDamping = true;
     orbit.dampingFactor = 0.08;
@@ -342,8 +665,7 @@
     orbit.maxDistance = 45;
     orbit.enabled = false;
 
-    // Horizontal ceiling clipping plane (slices off roof/ceilings when active)
-    const ceilingClipPlane = new THREE.Plane(new THREE.Vector3(0, -1, 0), 100);
+    const ceilingClipPlane = new THREE.Plane(new THREE.Vector3(0, -1, 0), 1000);
     let ceilingsHidden = false;
     let modelBox = new THREE.Box3();
     let modelCenter = new THREE.Vector3();
@@ -351,20 +673,274 @@
     let modelRoot = null;
 
     // =========================================================================
+    // INTERACTIVE HINGED DOOR BUILDER & ANIMATION SYSTEM
+    // =========================================================================
+    const interactiveDoors = [];      // { spec, pivots: [{ pivot, closedAngle, openAngle }], isOpen, currentT, targetT, meshes }
+    const doorClickableMeshes = [];   // flat list for fast Raycaster intersection
+    let hoveredDoor = null;
+
+    const doorMaterials = {
+      panel: new THREE.MeshStandardMaterial({ color: 0xf4f2ee, roughness: 0.62, metalness: 0.02, clippingPlanes: [ceilingClipPlane] }),
+      panelHover: new THREE.MeshStandardMaterial({ color: 0xeaf2ff, emissive: 0x1d4ed8, emissiveIntensity: 0.14, roughness: 0.58, metalness: 0.02, clippingPlanes: [ceilingClipPlane] }),
+      trim: new THREE.MeshStandardMaterial({ color: 0xdad5cd, roughness: 0.68, metalness: 0.02, clippingPlanes: [ceilingClipPlane] }),
+      hardware: new THREE.MeshStandardMaterial({ color: 0x2b2927, roughness: 0.35, metalness: 0.72, clippingPlanes: [ceilingClipPlane] }),
+      lockPlate: new THREE.MeshStandardMaterial({ color: 0xe8e5df, roughness: 0.45, metalness: 0.15, clippingPlanes: [ceilingClipPlane] }),
+      glass: new THREE.MeshPhysicalMaterial({
+        color: 0xdbeeff,
+        roughness: 0.08,
+        metalness: 0.05,
+        transparent: true,
+        opacity: 0.24,
+        depthWrite: false,
+        side: THREE.DoubleSide,
+        clippingPlanes: [ceilingClipPlane],
+      }),
+    };
+
+    function sh3dToWorld(xCm, yCm, elevCm = 0) {
+      const u = (xCm - XML_MIN_X) / (XML_MAX_X - XML_MIN_X);
+      const v = (yCm - XML_MIN_Y) / (XML_MAX_Y - XML_MIN_Y);
+      return new THREE.Vector3(
+        modelBox.min.x + u * modelSize.x,
+        modelBox.min.y + elevCm * 0.01,
+        modelBox.min.z + v * modelSize.z
+      );
+    }
+
+    function addBox(parent, w, h, d, cx, cy, cz, mat, doorRecord, isMainPanel = false) {
+      const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
+      mesh.position.set(cx, cy, cz);
+      mesh.userData.doorRecord = doorRecord;
+      mesh.userData.isMainPanel = isMainPanel;
+      parent.add(mesh);
+      doorRecord.meshes.push(mesh);
+      doorClickableMeshes.push(mesh);
+      return mesh;
+    }
+
+    // Build a realistic single recessed-panel door leaf mounted on a hinge pivot at x = 0
+    // dir = +1 (hinged on left, leaf extends +X) or -1 (hinged on right, leaf extends -X)
+    function buildSinglePanelLeaf(pivot, leafW, leafH, leafT, dir, doorRecord) {
+      const cx = dir * leafW * 0.5;
+      const cz = -leafT * 0.5;
+
+      // Main white door slab
+      addBox(pivot, leafW, leafH, leafT, cx, leafH * 0.5, cz, doorMaterials.panel, doorRecord, true);
+
+      // Recessed rectangular panel molding border on both faces
+      const trimDepth = leafT + 0.008;
+      const mW = leafW * 0.68;
+      const barW = leafW * 0.055;
+      const barH = leafH * 0.045;
+      const yBot = leafH * 0.12;
+      const yTop = leafH * 0.86;
+      addBox(pivot, mW, barH, trimDepth, cx, yTop, cz, doorMaterials.trim, doorRecord);
+      addBox(pivot, mW, barH, trimDepth, cx, yBot, cz, doorMaterials.trim, doorRecord);
+      addBox(pivot, barW, yTop - yBot, trimDepth, cx - mW * 0.5 + barW * 0.5, 0.5 * (yBot + yTop), cz, doorMaterials.trim, doorRecord);
+      addBox(pivot, barW, yTop - yBot, trimDepth, cx + mW * 0.5 - barW * 0.5, 0.5 * (yBot + yTop), cz, doorMaterials.trim, doorRecord);
+
+      // Dark bronze/black doorknob & escutcheon near latch edge
+      const knobX = dir * (leafW * 0.87);
+      const knobY = leafH * 0.45;
+      addBox(pivot, 0.045, 0.13, leafT + 0.012, knobX, knobY, cz, doorMaterials.hardware, doorRecord);
+      addBox(pivot, 0.052, 0.052, leafT + 0.085, knobX, knobY, cz, doorMaterials.hardware, doorRecord);
+    }
+
+    // Build a 10-lite (2 cols x 5 rows) French door leaf mounted on a hinge pivot at x = 0
+    function buildFrench10LiteLeaf(pivot, leafW, leafH, leafT, dir, hasLockPlate, doorRecord) {
+      const cz = -leafT * 0.5;
+      const stileW = leafW * 0.125;
+      const botRailH = leafH * 0.125;
+      const topRailH = leafH * 0.090;
+      const innerW = leafW - 2 * stileW;
+      const innerH = leafH - botRailH - topRailH;
+      const yIn0 = botRailH;
+      const yIn1 = leafH - topRailH;
+
+      // Outer hinge stile & latch stile
+      addBox(pivot, stileW, leafH, leafT, dir * (stileW * 0.5), leafH * 0.5, cz, doorMaterials.panel, doorRecord, true);
+      addBox(pivot, stileW, leafH, leafT, dir * (leafW - stileW * 0.5), leafH * 0.5, cz, doorMaterials.panel, doorRecord, true);
+      // Bottom & top rails
+      addBox(pivot, innerW, botRailH, leafT, dir * (leafW * 0.5), botRailH * 0.5, cz, doorMaterials.panel, doorRecord, true);
+      addBox(pivot, innerW, topRailH, leafT, dir * (leafW * 0.5), leafH - topRailH * 0.5, cz, doorMaterials.panel, doorRecord, true);
+
+      // 1 vertical center muntin + 4 horizontal muntins (2x5 = 10 glass panes)
+      const muntT = leafT * 0.65;
+      const vmW = leafW * 0.036;
+      const hmH = leafH * 0.022;
+      addBox(pivot, vmW, innerH, muntT, dir * (leafW * 0.5), yIn0 + innerH * 0.5, cz, doorMaterials.panel, doorRecord, true);
+      for (let r = 1; r <= 4; r++) {
+        const yb = yIn0 + (innerH * r) / 5;
+        addBox(pivot, innerW, hmH, muntT, dir * (leafW * 0.5), yb, cz, doorMaterials.panel, doorRecord, true);
+      }
+
+      // Single translucent glass sheet spanning the 2x5 mullion grid (keeps draw calls lightweight)
+      addBox(pivot, innerW, innerH, 0.008, dir * (leafW * 0.5), yIn0 + innerH * 0.5, cz, doorMaterials.glass, doorRecord, false);
+
+      // White mortise lock plate + keyhole dots on West meeting stile (matches photo)
+      if (hasLockPlate) {
+        const lx = dir * (leafW - stileW * 0.5);
+        const ly = leafH * 0.435;
+        addBox(pivot, stileW * 0.42, leafH * 0.088, leafT + 0.008, lx, ly, cz, doorMaterials.lockPlate, doorRecord);
+        addBox(pivot, 0.010, 0.014, leafT + 0.014, lx, ly + 0.024, cz, doorMaterials.hardware, doorRecord);
+        addBox(pivot, 0.008, 0.020, leafT + 0.014, lx, ly - 0.018, cz, doorMaterials.hardware, doorRecord);
+      }
+    }
+
+    function spawnInteractiveDoors() {
+      const doorsGroup = new THREE.Group();
+      doorsGroup.name = "InteractiveDoors";
+      scene.add(doorsGroup);
+
+      const scaleX = modelSize.x / ((XML_MAX_X - XML_MIN_X) * 0.01);
+      const scaleZ = modelSize.z / ((XML_MAX_Y - XML_MIN_Y) * 0.01);
+      const avgScale = 0.5 * (scaleX + scaleZ);
+
+      DOOR_SPECS.forEach((spec) => {
+        const wM = spec.width * 0.01 * avgScale;
+        const dM = spec.depth * 0.01 * avgScale;
+        const hM = spec.height * 0.01 * avgScale;
+        const leafH = hM * 0.955; // fits cleanly under head jamb
+        const leafT = 0.042;      // 1.65" solid-core door slab
+
+        // Doorway local coordinate frame centered on wall centerline
+        const frameGroup = new THREE.Group();
+        const worldPos = sh3dToWorld(spec.x, spec.y, 0);
+        frameGroup.position.copy(worldPos);
+        // Sweet Home 3D angle maps to Three.js rotateY(-angle)
+        frameGroup.rotation.y = -spec.angle;
+        doorsGroup.add(frameGroup);
+
+        const doorRecord = {
+          spec,
+          pivots: [],
+          meshes: [],
+          isOpen: spec.defaultOpen,
+          currentT: spec.defaultOpen ? 1 : 0,
+          targetT: spec.defaultOpen ? 1 : 0,
+        };
+
+        const openRad = THREE.MathUtils.degToRad(spec.openAngleDeg);
+
+        if (spec.type === "french_double") {
+          // Two 36" 10-lite French leaves hinged at Dining Room (+Z) jamb corners
+          const halfClearW = wM * (0.5 - spec.jambFrac);
+          const leafW = halfClearW - 0.004; // slight center seam gap
+          const hingeZ = dM * 0.5 + 0.006;  // Dining Room outer face so 174 deg swing clears wall & baseboard
+
+          // West leaf (left jamb -> swings -174 deg around Y)
+          const westPivot = new THREE.Group();
+          westPivot.position.set(-halfClearW, 0, hingeZ);
+          frameGroup.add(westPivot);
+          buildFrench10LiteLeaf(westPivot, leafW, leafH, leafT, +1, true, doorRecord);
+          doorRecord.pivots.push({ pivot: westPivot, closedAngle: 0, openAngle: -openRad });
+
+          // East leaf (right jamb -> swings +174 deg around Y)
+          const eastPivot = new THREE.Group();
+          eastPivot.position.set(+halfClearW, 0, hingeZ);
+          frameGroup.add(eastPivot);
+          buildFrench10LiteLeaf(eastPivot, leafW, leafH, leafT, -1, false, doorRecord);
+          doorRecord.pivots.push({ pivot: eastPivot, closedAngle: 0, openAngle: +openRad });
+        } else {
+          const leafW = wM * (1.0 - 2.0 * spec.jambFrac) - 0.004;
+          const hingeX = (spec.hinge === "left" ? -1 : 1) * wM * (0.5 - spec.jambFrac);
+          const hingeZ = dM * 0.44; // just inside room-side jamb edge
+          const dir = spec.hinge === "left" ? +1 : -1;
+          const openAngle = spec.hinge === "left" ? -openRad : +openRad;
+
+          const pivot = new THREE.Group();
+          pivot.position.set(hingeX, 0, hingeZ);
+          frameGroup.add(pivot);
+          buildSinglePanelLeaf(pivot, leafW, leafH, leafT, dir, doorRecord);
+          doorRecord.pivots.push({ pivot, closedAngle: 0, openAngle });
+        }
+
+        // Set initial angle immediately
+        doorRecord.pivots.forEach((p) => {
+          p.pivot.rotation.y = THREE.MathUtils.lerp(p.closedAngle, p.openAngle, doorRecord.currentT);
+        });
+
+        interactiveDoors.push(doorRecord);
+      });
+    }
+
+    function toggleDoor(doorRecord) {
+      doorRecord.isOpen = !doorRecord.isOpen;
+      doorRecord.targetT = doorRecord.isOpen ? 1 : 0;
+      updateDoorTooltipContent();
+    }
+
+    let doorsPresetState = 0; // 0 = Default, 1 = All Open, 2 = All Closed
+    function cycleDoorsPreset() {
+      doorsPresetState = (doorsPresetState + 1) % 3;
+      const btn = document.getElementById("btn-doors-preset");
+      if (doorsPresetState === 0) {
+        btn.textContent = "Doors: Default";
+        btn.classList.remove("active");
+        interactiveDoors.forEach((d) => {
+          d.isOpen = d.spec.defaultOpen;
+          d.targetT = d.isOpen ? 1 : 0;
+        });
+      } else if (doorsPresetState === 1) {
+        btn.textContent = "Doors: All Open";
+        btn.classList.add("active");
+        interactiveDoors.forEach((d) => {
+          d.isOpen = true;
+          d.targetT = 1;
+        });
+      } else {
+        btn.textContent = "Doors: All Closed";
+        btn.classList.add("active");
+        interactiveDoors.forEach((d) => {
+          d.isOpen = false;
+          d.targetT = 0;
+        });
+      }
+    }
+
+    const tooltipEl = document.getElementById("door-tooltip");
+    function setHoveredDoor(doorRecord) {
+      if (hoveredDoor === doorRecord) return;
+      if (hoveredDoor) {
+        hoveredDoor.meshes.forEach((m) => {
+          if (m.userData.isMainPanel) m.material = doorMaterials.panel;
+        });
+      }
+      hoveredDoor = doorRecord;
+      if (hoveredDoor) {
+        hoveredDoor.meshes.forEach((m) => {
+          if (m.userData.isMainPanel) m.material = doorMaterials.panelHover;
+        });
+        dom.style.cursor = "pointer";
+        updateDoorTooltipContent();
+        tooltipEl.classList.add("visible");
+      } else {
+        dom.style.cursor = isDraggingLook ? "grabbing" : "default";
+        tooltipEl.classList.remove("visible");
+      }
+    }
+
+    function updateDoorTooltipContent() {
+      if (!hoveredDoor) return;
+      const action = hoveredDoor.isOpen ? "Click to close" : "Click to open";
+      tooltipEl.innerHTML = `${hoveredDoor.spec.name} <span class="hint">${action}</span>`;
+    }
+
+    // =========================================================================
     // NAVIGATION STATE (WALKTHROUGH + SMOOTH TRANSITIONS)
     // =========================================================================
-    let mode = "walk"; // "walk" | "orbit"
-    let yaw = 0;       // radians around Y
-    let pitch = 0;     // radians up/down
+    let mode = "walk";
+    let yaw = 0;
+    let pitch = 0;
     const euler = new THREE.Euler(0, 0, 0, "YXZ");
 
     const keys = { forward: false, backward: false, left: false, right: false, shift: false, up: false, down: false };
     let isDraggingLook = false;
+    let pointerDownX = 0;
+    let pointerDownY = 0;
     let lastPointerX = 0;
     let lastPointerY = 0;
-
-    // Smooth teleport animation state
-    let transition = null; // { startPos, endPos, startYaw, endYaw, startPitch, endPitch, t, duration }
+    let transition = null;
 
     function uvToWorld(u, v, y = EYE_HEIGHT_M) {
       const x = modelBox.min.x + u * modelSize.x;
@@ -440,16 +1016,15 @@
 
       const helpEl = document.getElementById("help-text");
       if (isOrbit) {
-        helpEl.innerHTML = "<b>Dollhouse:</b> Left-drag to rotate &middot; Right-drag to pan &middot; Scroll / pinch to zoom";
+        helpEl.innerHTML = "<b>Dollhouse:</b> Left-drag to rotate &middot; Right-drag to pan &middot; Scroll to zoom &middot; <b>Click any door</b> to open/close";
         const span = Math.max(modelSize.x, modelSize.z, 10);
         camera.position.set(modelCenter.x + span * 0.62, modelBox.min.y + span * 0.72, modelCenter.z + span * 0.55);
         orbit.target.set(modelCenter.x, modelBox.min.y + 1.0, modelCenter.z);
         orbit.update();
         if (!ceilingsHidden) setCeilingsHidden(true);
       } else {
-        helpEl.innerHTML = "<b>Walkthrough:</b> Drag to look &middot; <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> or Arrows to walk &middot; <kbd>Shift</kbd> faster &middot; Double-click floor to teleport";
+        helpEl.innerHTML = "<b>Walkthrough:</b> Drag to look &middot; <b>Click any door</b> to open/close &middot; <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> walk &middot; <kbd>-</kbd>/<kbd>+</kbd> zoom out/in &middot; Double-click floor to teleport";
         if (ceilingsHidden) setCeilingsHidden(false);
-        // If camera is high up from Dollhouse mode, drop smoothly back into Living Room
         if (camera.position.y > modelBox.min.y + modelSize.y + 0.5) {
           flyToRoom(ROOM_PRESETS[0], true);
         } else {
@@ -484,16 +1059,13 @@
       (gltf) => {
         modelRoot = gltf.scene;
 
-        // Measure raw bounds and normalize cm -> meters if exported in centimeters
         const rawBox = new THREE.Box3().setFromObject(modelRoot);
         const rawSize = rawBox.getSize(new THREE.Vector3());
         const maxDim = Math.max(rawSize.x, rawSize.y, rawSize.z);
         if (maxDim > 80) {
-          // Sweet Home 3D OBJ exports in centimeters (~2200 units) -> convert to meters
           modelRoot.scale.setScalar(0.01);
         }
 
-        // Center model on X/Z and rest floor at Y = 0
         modelRoot.updateMatrixWorld(true);
         const scaledBox = new THREE.Box3().setFromObject(modelRoot);
         const scaledCenter = scaledBox.getCenter(new THREE.Vector3());
@@ -501,7 +1073,7 @@
         modelRoot.updateMatrixWorld(true);
 
         // Apply clipping plane, restore back-face culling to stop floor z-fighting,
-        // and separate textured floor surfaces cleanly from any coplanar underside planes
+        // and lift flat textured floors by 2 mm
         const meshBox = new THREE.Box3();
         modelRoot.traverse((child) => {
           if (child.isMesh) {
@@ -517,13 +1089,9 @@
                 m.depthWrite = false;
                 m.side = THREE.DoubleSide;
               } else {
-                // Cull downward-facing room undersides so they never z-fight with the floor above
                 m.side = THREE.FrontSide;
               }
             });
-
-            // If this mesh is a flat floor surface near y = 0, lift textured floors by 2 mm
-            // so they always win depth testing over any coplanar untextured subfloor quad
             if (hasTexture) {
               meshBox.setFromObject(child);
               if (meshBox.min.y > -0.05 && meshBox.max.y < 0.03 && (meshBox.max.y - meshBox.min.y) < 0.02) {
@@ -534,10 +1102,12 @@
         });
 
         scene.add(modelRoot);
-
         modelBox.setFromObject(modelRoot);
         modelBox.getCenter(modelCenter);
         modelBox.getSize(modelSize);
+
+        // Build all 18 interactive hinged door leaves inside the exported frames
+        spawnInteractiveDoors();
 
         // Populate Room Buttons
         const roomsPanel = document.getElementById("rooms-panel");
@@ -548,14 +1118,13 @@
           btn.dataset.room = preset.name;
           btn.addEventListener("click", () => {
             flyToRoom(preset, false);
-            if (window.innerWidth < 680) roomsPanel.classList.add("collapsed");
+            if (window.innerWidth < 720) roomsPanel.classList.add("collapsed");
           });
           roomsPanel.appendChild(btn);
         });
 
-        // Start in Living Room looking through the French doors into Dining Room
         flyToRoom(ROOM_PRESETS[0], true);
-        if (window.innerWidth < 680) roomsPanel.classList.add("collapsed");
+        if (window.innerWidth < 720) roomsPanel.classList.add("collapsed");
 
         progressBar.style.width = "100%";
         loaderEl.classList.add("hidden");
@@ -576,43 +1145,90 @@
     );
 
     // =========================================================================
-    // INPUT CONTROLS (MOUSE LOOK, KEYBOARD WALK, DOUBLE-CLICK TELEPORT, TOUCH)
+    // INPUT CONTROLS (LOOK, WALK, DOOR HOVER/CLICK, FLOOR TELEPORT, TOUCH)
     // =========================================================================
     const dom = renderer.domElement;
+    const raycaster = new THREE.Raycaster();
+    const ndc = new THREE.Vector2();
+
+    function pickDoorAtClientPos(clientX, clientY) {
+      if (doorClickableMeshes.length === 0) return null;
+      ndc.x = (clientX / window.innerWidth) * 2 - 1;
+      ndc.y = -(clientY / window.innerHeight) * 2 + 1;
+      raycaster.setFromCamera(ndc, camera);
+      const hits = raycaster.intersectObjects(doorClickableMeshes, false);
+      if (hits.length > 0 && hits[0].distance < 25) {
+        return hits[0].object.userData.doorRecord || null;
+      }
+      return null;
+    }
 
     dom.addEventListener("pointerdown", (e) => {
-      if (mode !== "walk" || e.button !== 0) return;
-      isDraggingLook = true;
-      transition = null;
+      if (e.button !== 0) return;
+      pointerDownX = e.clientX;
+      pointerDownY = e.clientY;
       lastPointerX = e.clientX;
       lastPointerY = e.clientY;
-      dom.setPointerCapture(e.pointerId);
+
+      if (mode === "walk") {
+        isDraggingLook = true;
+        transition = null;
+        dom.setPointerCapture(e.pointerId);
+      }
     });
 
     dom.addEventListener("pointermove", (e) => {
-      if (!isDraggingLook || mode !== "walk") return;
-      const dx = e.clientX - lastPointerX;
-      const dy = e.clientY - lastPointerY;
-      lastPointerX = e.clientX;
-      lastPointerY = e.clientY;
+      // Update tooltip position
+      tooltipEl.style.left = e.clientX + "px";
+      tooltipEl.style.top = e.clientY + "px";
 
-      const sensitivity = 0.0038;
-      yaw += dx * sensitivity;
-      pitch += dy * sensitivity;
-      applyCameraEuler();
+      if (isDraggingLook && mode === "walk") {
+        const dx = e.clientX - lastPointerX;
+        const dy = e.clientY - lastPointerY;
+        lastPointerX = e.clientX;
+        lastPointerY = e.clientY;
+
+        const sensitivity = 0.0038;
+        yaw += dx * sensitivity;
+        pitch += dy * sensitivity;
+        applyCameraEuler();
+
+        if (Math.hypot(e.clientX - pointerDownX, e.clientY - pointerDownY) > 6) {
+          setHoveredDoor(null);
+        }
+        return;
+      }
+
+      // Hover highlight for doors (desktop mouse)
+      if (e.pointerType === "mouse") {
+        setHoveredDoor(pickDoorAtClientPos(e.clientX, e.clientY));
+      }
     });
 
     dom.addEventListener("pointerup", (e) => {
-      if (!isDraggingLook) return;
-      isDraggingLook = false;
-      try { dom.releasePointerCapture(e.pointerId); } catch (_) {}
+      if (e.button !== 0) return;
+      const moveDist = Math.hypot(e.clientX - pointerDownX, e.clientY - pointerDownY);
+
+      if (isDraggingLook) {
+        isDraggingLook = false;
+        try { dom.releasePointerCapture(e.pointerId); } catch (_) {}
+      }
+
+      // Clean click (< 6 px drag) -> check if user clicked a door!
+      if (moveDist < 6) {
+        const clickedDoor = pickDoorAtClientPos(e.clientX, e.clientY);
+        if (clickedDoor) {
+          toggleDoor(clickedDoor);
+        }
+      }
     });
 
-    // Double-click any floor surface to smoothly walk/teleport there
-    const raycaster = new THREE.Raycaster();
-    const ndc = new THREE.Vector2();
+    dom.addEventListener("pointerleave", () => setHoveredDoor(null));
+
+    // Double-click any floor surface (not a door) to smoothly glide there
     dom.addEventListener("dblclick", (e) => {
       if (mode !== "walk" || !modelRoot) return;
+      if (pickDoorAtClientPos(e.clientX, e.clientY)) return;
       ndc.x = (e.clientX / window.innerWidth) * 2 - 1;
       ndc.y = -(e.clientY / window.innerHeight) * 2 + 1;
       raycaster.setFromCamera(ndc, camera);
@@ -632,7 +1248,6 @@
       }
     });
 
-    // Mouse wheel gentle walk forward/backward in Walkthrough mode
     dom.addEventListener("wheel", (e) => {
       if (mode !== "walk") return;
       e.preventDefault();
@@ -642,8 +1257,32 @@
       camera.position.addScaledVector(fwd, step);
     }, { passive: false });
 
-    // Keyboard WASD / Arrow movement
+    const fovSlider = document.getElementById("fov-slider");
+    const fovValueBtn = document.getElementById("fov-value");
+
+    function setFov(deg) {
+      const clamped = Math.round(Math.max(MIN_FOV, Math.min(MAX_FOV, deg)));
+      camera.fov = clamped;
+      camera.updateProjectionMatrix();
+      fovSlider.value = String(clamped);
+      fovValueBtn.textContent = `${clamped}°`;
+      fovValueBtn.classList.toggle("active", clamped !== DEFAULT_FOV);
+    }
+
+    fovSlider.addEventListener("input", () => setFov(Number(fovSlider.value)));
+    fovValueBtn.addEventListener("click", () => setFov(DEFAULT_FOV));
+
     window.addEventListener("keydown", (e) => {
+      if (!e.ctrlKey && !e.metaKey && !e.altKey) {
+        if (e.code === "Minus" || e.code === "NumpadSubtract") {
+          setFov(camera.fov + 5); // Zoom out (wider FOV)
+          return;
+        }
+        if (e.code === "Equal" || e.code === "NumpadAdd") {
+          setFov(camera.fov - 5); // Zoom in (narrower FOV)
+          return;
+        }
+      }
       switch (e.code) {
         case "KeyW": case "ArrowUp":    keys.forward = true; break;
         case "KeyS": case "ArrowDown":  keys.backward = true; break;
@@ -666,7 +1305,6 @@
       }
     });
 
-    // On-screen D-pad controls
     document.querySelectorAll(".pad-btn").forEach((btn) => {
       const dir = btn.dataset.dir;
       const press = (e) => { e.preventDefault(); keys[dir] = true; btn.classList.add("pressed"); };
@@ -677,10 +1315,10 @@
       btn.addEventListener("pointercancel", release);
     });
 
-    // Top HUD Buttons
     document.getElementById("btn-walk").addEventListener("click", () => setMode("walk"));
     document.getElementById("btn-orbit").addEventListener("click", () => setMode("orbit"));
     document.getElementById("btn-ceiling").addEventListener("click", () => setCeilingsHidden(!ceilingsHidden));
+    document.getElementById("btn-doors-preset").addEventListener("click", cycleDoorsPreset);
     document.getElementById("btn-rooms-toggle").addEventListener("click", () => {
       document.getElementById("rooms-panel").classList.toggle("collapsed");
     });
@@ -699,7 +1337,7 @@
     });
 
     // =========================================================================
-    // RENDER LOOP
+    // RENDER & ANIMATION LOOP
     // =========================================================================
     const clock = new THREE.Clock();
     const moveVec = new THREE.Vector3();
@@ -710,13 +1348,29 @@
       requestAnimationFrame(animate);
       const dt = Math.min(clock.getDelta(), 0.05);
 
+      // Smoothly swing any active doors
+      const doorAnimSpeed = 7.5;
+      for (let i = 0; i < interactiveDoors.length; i++) {
+        const d = interactiveDoors[i];
+        if (Math.abs(d.currentT - d.targetT) > 0.0005) {
+          const factor = 1 - Math.exp(-doorAnimSpeed * dt);
+          d.currentT += (d.targetT - d.currentT) * factor;
+          if (Math.abs(d.currentT - d.targetT) <= 0.0005) d.currentT = d.targetT;
+          // Smoothstep easing on the swing angle
+          const s = d.currentT * d.currentT * (3 - 2 * d.currentT);
+          for (let j = 0; j < d.pivots.length; j++) {
+            const p = d.pivots[j];
+            p.pivot.rotation.y = THREE.MathUtils.lerp(p.closedAngle, p.openAngle, s);
+          }
+        }
+      }
+
       if (mode === "orbit") {
         orbit.update();
       } else {
         if (transition) {
           transition.t += dt;
           const raw = Math.min(1, transition.t / transition.duration);
-          // Smoothstep easing
           const ease = raw * raw * (3 - 2 * raw);
           camera.position.lerpVectors(transition.startPos, transition.endPos, ease);
           yaw = transition.startYaw + angleDelta(transition.startYaw, transition.endYaw) * ease;
