@@ -1,0 +1,738 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Interactive 3D Apartment Tour</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: #14161a;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      color: #f3f4f6;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+    #canvas-container {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      touch-action: none;
+    }
+
+    /* Loading & Error Overlay */
+    #loader {
+      position: fixed;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      background: rgba(18, 20, 24, 0.94);
+      z-index: 100;
+      transition: opacity 0.35s ease;
+    }
+    #loader.hidden { opacity: 0; pointer-events: none; }
+    .loader-title { font-size: 1.15rem; font-weight: 600; margin-bottom: 12px; letter-spacing: 0.01em; }
+    .progress-track {
+      width: 240px;
+      height: 6px;
+      background: rgba(255, 255, 255, 0.14);
+      border-radius: 999px;
+      overflow: hidden;
+    }
+    #progress-bar {
+      width: 0%;
+      height: 100%;
+      background: #60a5fa;
+      transition: width 0.15s ease;
+    }
+    #loader-status {
+      margin-top: 10px;
+      font-size: 0.85rem;
+      color: #9ca3af;
+      text-align: center;
+      max-width: 360px;
+      line-height: 1.45;
+      padding: 0 16px;
+    }
+
+    /* Top Control Bar */
+    .hud-top {
+      position: fixed;
+      top: 14px;
+      left: 14px;
+      right: 14px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      pointer-events: none;
+      z-index: 20;
+    }
+    .panel {
+      pointer-events: auto;
+      background: rgba(20, 23, 29, 0.82);
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      border-radius: 12px;
+      padding: 6px;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+    }
+    .btn {
+      appearance: none;
+      border: 1px solid transparent;
+      background: transparent;
+      color: #e5e7eb;
+      font-size: 0.84rem;
+      font-weight: 500;
+      padding: 7px 12px;
+      border-radius: 8px;
+      cursor: pointer;
+      transition: background 0.15s, color 0.15s, border-color 0.15s;
+      white-space: nowrap;
+    }
+    .btn:hover { background: rgba(255, 255, 255, 0.10); }
+    .btn.active {
+      background: #2563eb;
+      color: #ffffff;
+      border-color: rgba(147, 197, 253, 0.45);
+    }
+    .divider {
+      width: 1px;
+      height: 20px;
+      background: rgba(255, 255, 255, 0.15);
+      margin: 0 2px;
+    }
+
+    /* Room Picker Sidebar / Drawer */
+    .rooms-panel {
+      position: fixed;
+      top: 68px;
+      left: 14px;
+      width: 196px;
+      max-height: calc(100vh - 150px);
+      overflow-y: auto;
+      flex-direction: column;
+      align-items: stretch;
+      padding: 8px;
+      gap: 4px;
+      z-index: 20;
+      transition: transform 0.22s ease, opacity 0.22s ease;
+    }
+    .rooms-panel.collapsed {
+      transform: translateX(-220px);
+      opacity: 0;
+      pointer-events: none;
+    }
+    .rooms-header {
+      font-size: 0.72rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: #9ca3af;
+      padding: 4px 8px 6px;
+    }
+    .room-btn {
+      text-align: left;
+      width: 100%;
+      padding: 7px 10px;
+      font-size: 0.83rem;
+    }
+
+    /* Bottom Help & Mobile D-Pad */
+    .hud-bottom {
+      position: fixed;
+      bottom: 14px;
+      left: 14px;
+      right: 14px;
+      display: flex;
+      align-items: flex-end;
+      justify-content: space-between;
+      pointer-events: none;
+      z-index: 20;
+    }
+    .help-pill {
+      pointer-events: auto;
+      background: rgba(20, 23, 29, 0.78);
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      border-radius: 10px;
+      padding: 8px 12px;
+      font-size: 0.78rem;
+      color: #d1d5db;
+      line-height: 1.4;
+    }
+    .help-pill kbd {
+      background: rgba(255, 255, 255, 0.14);
+      border-radius: 4px;
+      padding: 1px 5px;
+      font-family: inherit;
+      font-size: 0.74rem;
+      color: #fff;
+    }
+
+    /* On-screen Walk Pad (great for mobile & trackpad-only users) */
+    .walk-pad {
+      pointer-events: auto;
+      display: grid;
+      grid-template-columns: repeat(3, 40px);
+      grid-template-rows: repeat(2, 40px);
+      gap: 6px;
+      background: rgba(20, 23, 29, 0.78);
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      border-radius: 12px;
+      padding: 8px;
+    }
+    .walk-pad.hidden { display: none; }
+    .pad-btn {
+      width: 40px;
+      height: 40px;
+      border-radius: 8px;
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      background: rgba(255, 255, 255, 0.08);
+      color: #fff;
+      font-size: 1rem;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      touch-action: none;
+    }
+    .pad-btn:active, .pad-btn.pressed { background: #2563eb; }
+    .pad-empty { visibility: hidden; }
+
+    @media (max-width: 680px) {
+      .help-pill { display: none; }
+      .rooms-panel { width: 176px; top: 64px; }
+    }
+  </style>
+
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+      }
+    }
+  </script>
+</head>
+<body>
+  <div id="canvas-container"></div>
+
+  <div id="loader">
+    <div class="loader-title">Loading 3D Apartment Tour…</div>
+    <div class="progress-track"><div id="progress-bar"></div></div>
+    <div id="loader-status">Fetching apartment.glb</div>
+  </div>
+
+  <div class="hud-top">
+    <div class="panel">
+      <button id="btn-rooms-toggle" class="btn" title="Show or hide room list">Rooms</button>
+      <div class="divider"></div>
+      <button id="btn-walk" class="btn active">Walkthrough</button>
+      <button id="btn-orbit" class="btn">Dollhouse</button>
+      <div class="divider"></div>
+      <button id="btn-ceiling" class="btn" title="Slice off ceilings for top-down inspection">Hide Ceilings</button>
+    </div>
+    <div class="panel">
+      <button id="btn-reset" class="btn">Reset View</button>
+    </div>
+  </div>
+
+  <div id="rooms-panel" class="panel rooms-panel">
+    <div class="rooms-header">Jump to Room</div>
+  </div>
+
+  <div class="hud-bottom">
+    <div id="help-text" class="help-pill">
+      <b>Walkthrough:</b> Drag to look &middot; <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> or Arrows to walk &middot; <kbd>Shift</kbd> faster &middot; Double-click floor to teleport
+    </div>
+    <div id="walk-pad" class="walk-pad" aria-label="Walk controls">
+      <div class="pad-empty"></div>
+      <button class="pad-btn" data-dir="forward" aria-label="Move forward">&#9650;</button>
+      <div class="pad-empty"></div>
+      <button class="pad-btn" data-dir="left" aria-label="Move left">&#9664;</button>
+      <button class="pad-btn" data-dir="backward" aria-label="Move backward">&#9660;</button>
+      <button class="pad-btn" data-dir="right" aria-label="Move right">&#9654;</button>
+    </div>
+  </div>
+
+  <script type="module">
+    import * as THREE from "three";
+    import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+    import { DRACOLoader } from "three/addons/loaders/DRACOLoader.js";
+    import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+
+    // =========================================================================
+    // CONFIGURATION
+    // =========================================================================
+    const MODEL_URL = "./apartment.glb";
+    const EYE_HEIGHT_M = 1.62;       // ~5'4" comfortable eye level
+    const WALK_SPEED = 2.4;          // meters/sec
+    const SPRINT_MULT = 2.0;
+
+    // Room camera presets in normalized (u, v) coordinates of the apartment floor plan:
+    //   u: 0 (West) -> 1 (East), v: 0 (North) -> 1 (South)
+    //   lookU, lookV: point the camera looks toward upon arrival
+    const ROOM_PRESETS = [
+      { name: "Living Room",    u: 0.29, v: 0.14, lookU: 0.29, lookV: 0.36 },
+      { name: "Dining Room",    u: 0.29, v: 0.35, lookU: 0.29, lookV: 0.12 },
+      { name: "Guest Bedroom",  u: 0.78, v: 0.14, lookU: 0.78, lookV: 0.02 },
+      { name: "Hallway",        u: 0.59, v: 0.45, lookU: 0.59, lookV: 0.85 },
+      { name: "Bathroom 2",     u: 0.72, v: 0.51, lookU: 0.82, lookV: 0.51 },
+      { name: "Bathroom 1",     u: 0.70, v: 0.62, lookU: 0.86, lookV: 0.57 },
+      { name: "Baby Bedroom",   u: 0.31, v: 0.58, lookU: 0.15, lookV: 0.58 },
+      { name: "Master Bedroom", u: 0.26, v: 0.88, lookU: 0.26, lookV: 0.74 },
+      { name: "Kitchen 1",      u: 0.64, v: 0.88, lookU: 0.86, lookV: 0.88 },
+      { name: "Kitchen 2",      u: 0.78, v: 0.77, lookU: 0.82, lookV: 0.70 },
+    ];
+
+    // =========================================================================
+    // SCENE, CAMERA, RENDERER & LIGHTING
+    // =========================================================================
+    const container = document.getElementById("canvas-container");
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x161920);
+
+    const camera = new THREE.PerspectiveCamera(65, window.innerWidth / window.innerHeight, 0.05, 120);
+    const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: "high-performance" });
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.outputColorSpace = THREE.SRGBColorSpace;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.08;
+    renderer.localClippingEnabled = true;
+    container.appendChild(renderer.domElement);
+
+    // Balanced bright architectural interior lighting
+    const hemiLight = new THREE.HemisphereLight(0xfffaf2, 0xb8b2a8, 1.35);
+    hemiLight.position.set(0, 15, 0);
+    scene.add(hemiLight);
+
+    const dirLight1 = new THREE.DirectionalLight(0xfff6e8, 0.95);
+    dirLight1.position.set(8, 18, 10);
+    scene.add(dirLight1);
+
+    const dirLight2 = new THREE.DirectionalLight(0xeef4ff, 0.55);
+    dirLight2.position.set(-10, 14, -12);
+    scene.add(dirLight2);
+
+    const ambientFill = new THREE.AmbientLight(0xffffff, 0.35);
+    scene.add(ambientFill);
+
+    // OrbitControls (used in Dollhouse mode)
+    const orbit = new OrbitControls(camera, renderer.domElement);
+    orbit.enableDamping = true;
+    orbit.dampingFactor = 0.08;
+    orbit.maxPolarAngle = Math.PI * 0.49;
+    orbit.minDistance = 1.5;
+    orbit.maxDistance = 45;
+    orbit.enabled = false;
+
+    // Horizontal ceiling clipping plane (slices off roof/ceilings when active)
+    const ceilingClipPlane = new THREE.Plane(new THREE.Vector3(0, -1, 0), 100);
+    let ceilingsHidden = false;
+    let modelBox = new THREE.Box3();
+    let modelCenter = new THREE.Vector3();
+    let modelSize = new THREE.Vector3();
+    let modelRoot = null;
+
+    // =========================================================================
+    // NAVIGATION STATE (WALKTHROUGH + SMOOTH TRANSITIONS)
+    // =========================================================================
+    let mode = "walk"; // "walk" | "orbit"
+    let yaw = 0;       // radians around Y
+    let pitch = 0;     // radians up/down
+    const euler = new THREE.Euler(0, 0, 0, "YXZ");
+
+    const keys = { forward: false, backward: false, left: false, right: false, shift: false, up: false, down: false };
+    let isDraggingLook = false;
+    let lastPointerX = 0;
+    let lastPointerY = 0;
+
+    // Smooth teleport animation state
+    let transition = null; // { startPos, endPos, startYaw, endYaw, startPitch, endPitch, t, duration }
+
+    function uvToWorld(u, v, y = EYE_HEIGHT_M) {
+      const x = modelBox.min.x + u * modelSize.x;
+      const z = modelBox.min.z + v * modelSize.z;
+      return new THREE.Vector3(x, modelBox.min.y + y, z);
+    }
+
+    function applyCameraEuler() {
+      pitch = Math.max(-Math.PI * 0.44, Math.min(Math.PI * 0.44, pitch));
+      euler.set(pitch, yaw, 0, "YXZ");
+      camera.quaternion.setFromEuler(euler);
+    }
+
+    function angleDelta(from, to) {
+      let d = ((to - from + Math.PI) % (2 * Math.PI)) - Math.PI;
+      if (d < -Math.PI) d += 2 * Math.PI;
+      return d;
+    }
+
+    function flyToRoom(preset, immediate = false) {
+      if (!modelRoot) return;
+      if (mode !== "walk") setMode("walk");
+
+      const endPos = uvToWorld(preset.u, preset.v, EYE_HEIGHT_M);
+      const lookTarget = uvToWorld(preset.lookU, preset.lookV, EYE_HEIGHT_M);
+      const dx = lookTarget.x - endPos.x;
+      const dz = lookTarget.z - endPos.z;
+      const endYaw = Math.atan2(-dx, -dz);
+      const endPitch = -0.04;
+
+      if (immediate) {
+        camera.position.copy(endPos);
+        yaw = endYaw;
+        pitch = endPitch;
+        applyCameraEuler();
+        transition = null;
+      } else {
+        transition = {
+          startPos: camera.position.clone(),
+          endPos,
+          startYaw: yaw,
+          endYaw,
+          startPitch: pitch,
+          endPitch,
+          t: 0,
+          duration: 0.7,
+        };
+      }
+
+      document.querySelectorAll(".room-btn").forEach((b) => {
+        b.classList.toggle("active", b.dataset.room === preset.name);
+      });
+    }
+
+    function setCeilingsHidden(hide) {
+      ceilingsHidden = hide;
+      const cutY = modelBox.min.y + Math.max(2.35, modelSize.y - 0.18);
+      ceilingClipPlane.constant = hide ? cutY : 1000;
+      const btn = document.getElementById("btn-ceiling");
+      btn.classList.toggle("active", hide);
+      btn.textContent = hide ? "Show Ceilings" : "Hide Ceilings";
+    }
+
+    function setMode(newMode) {
+      mode = newMode;
+      transition = null;
+      const isOrbit = mode === "orbit";
+      orbit.enabled = isOrbit;
+
+      document.getElementById("btn-walk").classList.toggle("active", !isOrbit);
+      document.getElementById("btn-orbit").classList.toggle("active", isOrbit);
+      document.getElementById("walk-pad").classList.toggle("hidden", isOrbit);
+
+      const helpEl = document.getElementById("help-text");
+      if (isOrbit) {
+        helpEl.innerHTML = "<b>Dollhouse:</b> Left-drag to rotate &middot; Right-drag to pan &middot; Scroll / pinch to zoom";
+        const span = Math.max(modelSize.x, modelSize.z, 10);
+        camera.position.set(modelCenter.x + span * 0.62, modelBox.min.y + span * 0.72, modelCenter.z + span * 0.55);
+        orbit.target.set(modelCenter.x, modelBox.min.y + 1.0, modelCenter.z);
+        orbit.update();
+        if (!ceilingsHidden) setCeilingsHidden(true);
+      } else {
+        helpEl.innerHTML = "<b>Walkthrough:</b> Drag to look &middot; <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> or Arrows to walk &middot; <kbd>Shift</kbd> faster &middot; Double-click floor to teleport";
+        if (ceilingsHidden) setCeilingsHidden(false);
+        // If camera is high up from Dollhouse mode, drop smoothly back into Living Room
+        if (camera.position.y > modelBox.min.y + modelSize.y + 0.5) {
+          flyToRoom(ROOM_PRESETS[0], true);
+        } else {
+          euler.setFromQuaternion(camera.quaternion, "YXZ");
+          yaw = euler.y;
+          pitch = euler.x;
+          applyCameraEuler();
+        }
+      }
+    }
+
+    // =========================================================================
+    // LOAD APARTMENT.GLB
+    // =========================================================================
+    const loaderEl = document.getElementById("loader");
+    const progressBar = document.getElementById("progress-bar");
+    const statusEl = document.getElementById("loader-status");
+
+    if (window.location.protocol === "file:") {
+      statusEl.innerHTML =
+        "Browser security blocks loading <code>apartment.glb</code> over <code>file://</code>.<br>" +
+        "Run <code>python -m http.server 8000</code> in this folder and open <b>http://localhost:8000</b>, or publish to GitHub Pages.";
+    }
+
+    const gltfLoader = new GLTFLoader();
+    const dracoLoader = new DRACOLoader();
+    dracoLoader.setDecoderPath("https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/libs/draco/");
+    gltfLoader.setDRACOLoader(dracoLoader);
+
+    gltfLoader.load(
+      MODEL_URL,
+      (gltf) => {
+        modelRoot = gltf.scene;
+
+        // Measure raw bounds and normalize cm -> meters if exported in centimeters
+        const rawBox = new THREE.Box3().setFromObject(modelRoot);
+        const rawSize = rawBox.getSize(new THREE.Vector3());
+        const maxDim = Math.max(rawSize.x, rawSize.y, rawSize.z);
+        if (maxDim > 80) {
+          // Sweet Home 3D OBJ exports in centimeters (~2200 units) -> convert to meters
+          modelRoot.scale.setScalar(0.01);
+        }
+
+        // Center model on X/Z and rest floor at Y = 0
+        modelRoot.updateMatrixWorld(true);
+        const scaledBox = new THREE.Box3().setFromObject(modelRoot);
+        const scaledCenter = scaledBox.getCenter(new THREE.Vector3());
+        modelRoot.position.set(-scaledCenter.x, -scaledBox.min.y, -scaledCenter.z);
+        modelRoot.updateMatrixWorld(true);
+
+        // Apply clipping plane & double-sided safe rendering across all materials
+        modelRoot.traverse((child) => {
+          if (child.isMesh) {
+            const mats = Array.isArray(child.material) ? child.material : [child.material];
+            mats.forEach((m) => {
+              if (!m) return;
+              m.clippingPlanes = [ceilingClipPlane];
+              m.clipShadows = true;
+              m.side = THREE.DoubleSide;
+              if (m.opacity < 0.99) {
+                m.transparent = true;
+                m.depthWrite = false;
+              }
+            });
+          }
+        });
+
+        scene.add(modelRoot);
+
+        modelBox.setFromObject(modelRoot);
+        modelBox.getCenter(modelCenter);
+        modelBox.getSize(modelSize);
+
+        // Populate Room Buttons
+        const roomsPanel = document.getElementById("rooms-panel");
+        ROOM_PRESETS.forEach((preset) => {
+          const btn = document.createElement("button");
+          btn.className = "btn room-btn";
+          btn.textContent = preset.name;
+          btn.dataset.room = preset.name;
+          btn.addEventListener("click", () => {
+            flyToRoom(preset, false);
+            if (window.innerWidth < 680) roomsPanel.classList.add("collapsed");
+          });
+          roomsPanel.appendChild(btn);
+        });
+
+        // Start in Living Room looking through the French doors into Dining Room
+        flyToRoom(ROOM_PRESETS[0], true);
+        if (window.innerWidth < 680) roomsPanel.classList.add("collapsed");
+
+        progressBar.style.width = "100%";
+        loaderEl.classList.add("hidden");
+      },
+      (xhr) => {
+        if (xhr.total > 0) {
+          const pct = Math.min(99, Math.round((xhr.loaded / xhr.total) * 100));
+          progressBar.style.width = pct + "%";
+          statusEl.textContent = `Loading apartment.glb (${pct}%)`;
+        }
+      },
+      (err) => {
+        console.error("Failed to load apartment.glb:", err);
+        statusEl.innerHTML =
+          "Could not load <code>apartment.glb</code>.<br>" +
+          "Make sure <code>apartment.glb</code> sits in the same folder as <code>index.html</code> and is served over HTTP/HTTPS.";
+      }
+    );
+
+    // =========================================================================
+    // INPUT CONTROLS (MOUSE LOOK, KEYBOARD WALK, DOUBLE-CLICK TELEPORT, TOUCH)
+    // =========================================================================
+    const dom = renderer.domElement;
+
+    dom.addEventListener("pointerdown", (e) => {
+      if (mode !== "walk" || e.button !== 0) return;
+      isDraggingLook = true;
+      transition = null;
+      lastPointerX = e.clientX;
+      lastPointerY = e.clientY;
+      dom.setPointerCapture(e.pointerId);
+    });
+
+    dom.addEventListener("pointermove", (e) => {
+      if (!isDraggingLook || mode !== "walk") return;
+      const dx = e.clientX - lastPointerX;
+      const dy = e.clientY - lastPointerY;
+      lastPointerX = e.clientX;
+      lastPointerY = e.clientY;
+
+      const sensitivity = 0.0038;
+      yaw += dx * sensitivity;
+      pitch += dy * sensitivity;
+      applyCameraEuler();
+    });
+
+    dom.addEventListener("pointerup", (e) => {
+      if (!isDraggingLook) return;
+      isDraggingLook = false;
+      try { dom.releasePointerCapture(e.pointerId); } catch (_) {}
+    });
+
+    // Double-click any floor surface to smoothly walk/teleport there
+    const raycaster = new THREE.Raycaster();
+    const ndc = new THREE.Vector2();
+    dom.addEventListener("dblclick", (e) => {
+      if (mode !== "walk" || !modelRoot) return;
+      ndc.x = (e.clientX / window.innerWidth) * 2 - 1;
+      ndc.y = -(e.clientY / window.innerHeight) * 2 + 1;
+      raycaster.setFromCamera(ndc, camera);
+      const hits = raycaster.intersectObject(modelRoot, true);
+      const floorHit = hits.find((h) => h.point.y < modelBox.min.y + 0.35 && h.distance > 0.3 && h.distance < 18);
+      if (floorHit) {
+        transition = {
+          startPos: camera.position.clone(),
+          endPos: new THREE.Vector3(floorHit.point.x, modelBox.min.y + EYE_HEIGHT_M, floorHit.point.z),
+          startYaw: yaw,
+          endYaw: yaw,
+          startPitch: pitch,
+          endPitch: pitch,
+          t: 0,
+          duration: 0.55,
+        };
+      }
+    });
+
+    // Mouse wheel gentle walk forward/backward in Walkthrough mode
+    dom.addEventListener("wheel", (e) => {
+      if (mode !== "walk") return;
+      e.preventDefault();
+      transition = null;
+      const step = -Math.sign(e.deltaY) * 0.45;
+      const fwd = new THREE.Vector3(-Math.sin(yaw), 0, -Math.cos(yaw));
+      camera.position.addScaledVector(fwd, step);
+    }, { passive: false });
+
+    // Keyboard WASD / Arrow movement
+    window.addEventListener("keydown", (e) => {
+      switch (e.code) {
+        case "KeyW": case "ArrowUp":    keys.forward = true; break;
+        case "KeyS": case "ArrowDown":  keys.backward = true; break;
+        case "KeyA": case "ArrowLeft":  keys.left = true; break;
+        case "KeyD": case "ArrowRight": keys.right = true; break;
+        case "ShiftLeft": case "ShiftRight": keys.shift = true; break;
+        case "KeyE": keys.up = true; break;
+        case "KeyQ": keys.down = true; break;
+      }
+    });
+    window.addEventListener("keyup", (e) => {
+      switch (e.code) {
+        case "KeyW": case "ArrowUp":    keys.forward = false; break;
+        case "KeyS": case "ArrowDown":  keys.backward = false; break;
+        case "KeyA": case "ArrowLeft":  keys.left = false; break;
+        case "KeyD": case "ArrowRight": keys.right = false; break;
+        case "ShiftLeft": case "ShiftRight": keys.shift = false; break;
+        case "KeyE": keys.up = false; break;
+        case "KeyQ": keys.down = false; break;
+      }
+    });
+
+    // On-screen D-pad controls
+    document.querySelectorAll(".pad-btn").forEach((btn) => {
+      const dir = btn.dataset.dir;
+      const press = (e) => { e.preventDefault(); keys[dir] = true; btn.classList.add("pressed"); };
+      const release = () => { keys[dir] = false; btn.classList.remove("pressed"); };
+      btn.addEventListener("pointerdown", press);
+      btn.addEventListener("pointerup", release);
+      btn.addEventListener("pointerleave", release);
+      btn.addEventListener("pointercancel", release);
+    });
+
+    // Top HUD Buttons
+    document.getElementById("btn-walk").addEventListener("click", () => setMode("walk"));
+    document.getElementById("btn-orbit").addEventListener("click", () => setMode("orbit"));
+    document.getElementById("btn-ceiling").addEventListener("click", () => setCeilingsHidden(!ceilingsHidden));
+    document.getElementById("btn-rooms-toggle").addEventListener("click", () => {
+      document.getElementById("rooms-panel").classList.toggle("collapsed");
+    });
+    document.getElementById("btn-reset").addEventListener("click", () => {
+      if (mode === "orbit") {
+        setMode("orbit");
+      } else {
+        flyToRoom(ROOM_PRESETS[0], false);
+      }
+    });
+
+    window.addEventListener("resize", () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+
+    // =========================================================================
+    // RENDER LOOP
+    // =========================================================================
+    const clock = new THREE.Clock();
+    const moveVec = new THREE.Vector3();
+    const fwdVec = new THREE.Vector3();
+    const rightVec = new THREE.Vector3();
+
+    function animate() {
+      requestAnimationFrame(animate);
+      const dt = Math.min(clock.getDelta(), 0.05);
+
+      if (mode === "orbit") {
+        orbit.update();
+      } else {
+        if (transition) {
+          transition.t += dt;
+          const raw = Math.min(1, transition.t / transition.duration);
+          // Smoothstep easing
+          const ease = raw * raw * (3 - 2 * raw);
+          camera.position.lerpVectors(transition.startPos, transition.endPos, ease);
+          yaw = transition.startYaw + angleDelta(transition.startYaw, transition.endYaw) * ease;
+          pitch = transition.startPitch + (transition.endPitch - transition.startPitch) * ease;
+          applyCameraEuler();
+          if (raw >= 1) transition = null;
+        }
+
+        const f = (keys.forward ? 1 : 0) - (keys.backward ? 1 : 0);
+        const s = (keys.right ? 1 : 0) - (keys.left ? 1 : 0);
+        if (f !== 0 || s !== 0) {
+          transition = null;
+          fwdVec.set(-Math.sin(yaw), 0, -Math.cos(yaw));
+          rightVec.set(Math.cos(yaw), 0, -Math.sin(yaw));
+          moveVec.set(0, 0, 0).addScaledVector(fwdVec, f).addScaledVector(rightVec, s).normalize();
+          const speed = WALK_SPEED * (keys.shift ? SPRINT_MULT : 1.0);
+          camera.position.addScaledVector(moveVec, speed * dt);
+        }
+
+        if (keys.up || keys.down) {
+          const vy = (keys.up ? 1 : 0) - (keys.down ? 1 : 0);
+          camera.position.y = Math.max(
+            modelBox.min.y + 0.5,
+            Math.min(modelBox.min.y + 2.55, camera.position.y + vy * 1.2 * dt)
+          );
+        }
+      }
+
+      renderer.render(scene, camera);
+    }
+
+    animate();
+  </script>
+</body>
+</html>
