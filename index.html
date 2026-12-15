@@ -199,6 +199,170 @@
       font-size: 0.83rem;
     }
 
+    /* Scene Elements Toggle Sidebar / Drawer (Right Side) */
+    .elements-panel {
+      position: fixed;
+      top: 68px;
+      right: 14px;
+      width: 274px;
+      max-height: calc(100vh - 184px);
+      overflow-y: auto;
+      flex-direction: column;
+      align-items: stretch;
+      padding: 8px;
+      gap: 8px;
+      z-index: 20;
+      transition: transform 0.22s ease, opacity 0.22s ease;
+    }
+    .elements-panel.collapsed {
+      transform: translateX(300px);
+      opacity: 0;
+      pointer-events: none;
+    }
+    .elements-topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 2px 6px 4px;
+      gap: 6px;
+    }
+    .elements-title {
+      font-size: 0.72rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: #9ca3af;
+    }
+    .elements-actions {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+    }
+    .mini-btn {
+      appearance: none;
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      background: rgba(255, 255, 255, 0.06);
+      color: #d1d5db;
+      font-size: 0.70rem;
+      font-weight: 500;
+      padding: 2px 7px;
+      border-radius: 6px;
+      cursor: pointer;
+      transition: background 0.15s, color 0.15s, border-color 0.15s;
+    }
+    .mini-btn:hover {
+      background: rgba(59, 130, 246, 0.25);
+      border-color: rgba(147, 197, 253, 0.45);
+      color: #ffffff;
+    }
+    .elem-group {
+      border: 1px solid rgba(255, 255, 255, 0.09);
+      border-radius: 9px;
+      background: rgba(255, 255, 255, 0.03);
+      overflow: hidden;
+    }
+    .elem-group-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      padding: 7px 8px;
+      background: rgba(255, 255, 255, 0.04);
+      cursor: pointer;
+    }
+    .elem-group-header:hover {
+      background: rgba(255, 255, 255, 0.08);
+    }
+    .elem-group-left {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      min-width: 0;
+    }
+    .elem-chevron {
+      font-size: 0.72rem;
+      color: #9ca3af;
+      transition: transform 0.16s ease;
+      display: inline-block;
+      width: 12px;
+      text-align: center;
+    }
+    .elem-group.group-collapsed .elem-chevron {
+      transform: rotate(-90deg);
+    }
+    .elem-group-name {
+      font-size: 0.80rem;
+      font-weight: 600;
+      color: #f3f4f6;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .elem-group-count {
+      font-size: 0.70rem;
+      color: #93c5fd;
+      background: rgba(37, 99, 235, 0.22);
+      border-radius: 999px;
+      padding: 1px 6px;
+      font-variant-numeric: tabular-nums;
+    }
+    .elem-group-btns {
+      display: flex;
+      align-items: center;
+      gap: 3px;
+      flex-shrink: 0;
+    }
+    .elem-group-list {
+      display: flex;
+      flex-direction: column;
+      padding: 4px 4px 6px;
+      gap: 1px;
+    }
+    .elem-group.group-collapsed .elem-group-list {
+      display: none;
+    }
+    .elem-item {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 5px 7px;
+      border-radius: 6px;
+      cursor: pointer;
+      font-size: 0.80rem;
+      color: #e5e7eb;
+      transition: background 0.12s ease;
+    }
+    .elem-item:hover {
+      background: rgba(255, 255, 255, 0.08);
+    }
+    .elem-item input[type="checkbox"] {
+      width: 14px;
+      height: 14px;
+      accent-color: #3b82f6;
+      cursor: pointer;
+      flex-shrink: 0;
+    }
+    .elem-item-label {
+      flex: 1;
+      min-width: 0;
+      line-height: 1.25;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .elem-item.unmatched {
+      opacity: 0.52;
+    }
+    .elem-missing-tag {
+      font-size: 0.65rem;
+      color: #fbbf24;
+      background: rgba(245, 158, 11, 0.14);
+      border: 1px solid rgba(245, 158, 11, 0.28);
+      border-radius: 4px;
+      padding: 0px 4px;
+      flex-shrink: 0;
+    }
+
     /* Bottom Help & Mobile D-Pad */
     .hud-bottom {
       position: fixed;
@@ -267,6 +431,7 @@
     @media (max-width: 720px) {
       .help-pill { display: none; }
       .rooms-panel { width: 176px; top: 64px; }
+      .elements-panel { width: 248px; top: 108px; max-height: calc(100vh - 220px); }
       .btn { padding: 6px 9px; font-size: 0.78rem; }
       .hud-slider { width: 56px; }
       .slider-readout { min-width: 38px; padding: 4px 5px; font-size: 0.76rem; }
@@ -295,7 +460,8 @@
 
   <div class="hud-top">
     <div class="panel">
-      <button id="btn-rooms-toggle" class="btn" title="Show or hide room list">Rooms</button>
+      <button id="btn-rooms-toggle" class="btn active" title="Show or hide room list">Rooms</button>
+      <button id="btn-elements-toggle" class="btn active" title="Show or hide toggleable 3D elements">Elements</button>
       <div class="divider"></div>
       <button id="btn-walk" class="btn active">Walkthrough</button>
       <button id="btn-orbit" class="btn">Dollhouse</button>
@@ -312,7 +478,7 @@
       </div>
       <div class="divider"></div>
       <div class="slider-control" title="Field of View: drag right to zoom out (wider angle)">
-        <span class="slider-label">Zoom</span>
+        <span class="slider-label">FOV</span>
         <input id="fov-slider" class="hud-slider" type="range" min="45" max="105" step="1" value="65" aria-label="Field of view angle" />
         <button id="fov-value" class="btn slider-readout" title="Click to reset FOV to 65°">65°</button>
       </div>
@@ -323,6 +489,17 @@
 
   <div id="rooms-panel" class="panel rooms-panel">
     <div class="rooms-header">Jump to Room</div>
+  </div>
+
+  <div id="elements-panel" class="panel elements-panel">
+    <div class="elements-topbar">
+      <span class="elements-title">Elements</span>
+      <div class="elements-actions">
+        <button id="btn-elem-all" class="mini-btn" title="Show all listed elements">All</button>
+        <button id="btn-elem-default" class="mini-btn" title="Restore default visibility">Default</button>
+      </div>
+    </div>
+    <div id="elements-groups"></div>
   </div>
 
   <div class="hud-bottom">
@@ -381,6 +558,36 @@
       { name: "Master Bedroom", u: 0.26, v: 0.88, lookU: 0.26, lookV: 0.74 },
       { name: "Kitchen 1",      u: 0.64, v: 0.88, lookU: 0.86, lookV: 0.88 },
       { name: "Kitchen 2",      u: 0.78, v: 0.77, lookU: 0.82, lookV: 0.70 },
+    ];
+
+    // Toggleable 3D elements organized by room.
+    // To add more items later, append { fileName, room, label, defaultVisible } entries here.
+    const ELEMENT_MENU_CONFIG = [
+      // Baby Bedroom
+      { fileName: "Baby Bedroom Corner Potted Plant",           room: "Baby Bedroom", label: "Plant",                      defaultVisible: true },
+      { fileName: "Baby Bedroom Diaper Pail",                   room: "Baby Bedroom", label: "Diaper Pail",                defaultVisible: true },
+      { fileName: "Baby Bedroom Dresser & Changing Station",    room: "Baby Bedroom", label: "Dresser & Changing Station", defaultVisible: true },
+      { fileName: "Baby Bedroom East Wall Floral Print",        room: "Baby Bedroom", label: "Floral Print",               defaultVisible: true },
+      { fileName: "Baby Bedroom Floating Bookshelves & Pothos", room: "Baby Bedroom", label: "Bookshelves",                defaultVisible: true },
+      { fileName: "Baby Bedroom Floral Curtains & Roman Shade", room: "Baby Bedroom", label: "Curtains",                   defaultVisible: true },
+      { fileName: "Baby Bedroom Framed Bunny Print",            room: "Baby Bedroom", label: "Bunny Print",                defaultVisible: true },
+      { fileName: "Baby Bedroom Framed Deer Print",             room: "Baby Bedroom", label: "Deer Print",                 defaultVisible: true },
+      { fileName: "Baby Bedroom Framed Hedgehog Print",         room: "Baby Bedroom", label: "Hedgehog Print",             defaultVisible: true },
+      { fileName: "Baby Bedroom Glider Armchair",               room: "Baby Bedroom", label: "Armchair",                   defaultVisible: true },
+      { fileName: "Baby Bedroom Oak Crib",                      room: "Baby Bedroom", label: "Crib",                       defaultVisible: true },
+      { fileName: "Baby Bedroom Round Side Table & Lamp",       room: "Baby Bedroom", label: "Table & Lamp",               defaultVisible: true },
+      { fileName: "Baby Bedroom Woodland Floral Rug",           room: "Baby Bedroom", label: "Rug",                        defaultVisible: true },
+      { fileName: "Baby Bedroom Woven Pouf Ottoman",            room: "Baby Bedroom", label: "Ottoman",                    defaultVisible: true },
+      { fileName: "Baby Bedroom Woven Rattan Ceiling Light",    room: "Baby Bedroom", label: "Ceiling Light",              defaultVisible: true },
+
+      // Kitchen 2
+      { fileName: "Kitchen 2 Portable Washing Machine (South Wall - Left)",  room: "Kitchen 2", label: "Washer (Left)",              defaultVisible: true },
+      { fileName: "Kitchen 2 Portable Washing Machine (South Wall - Right)", room: "Kitchen 2", label: "Washer (Right)",             defaultVisible: false },
+      { fileName: "Kitchen 2 Sink Counter (Original - No Dishwasher)",       room: "Kitchen 2", label: "Counter (No dishwasher)",    defaultVisible: true },
+      { fileName: "Kitchen 2 Sink Counter - Dishwasher Left (Closed)",       room: "Kitchen 2", label: "Dishwasher (Left, Closed)",  defaultVisible: false },
+      { fileName: "Kitchen 2 Sink Counter - Dishwasher Left (Open)",         room: "Kitchen 2", label: "Dishwasher (Left, Open)",    defaultVisible: false },
+      { fileName: "Kitchen 2 Sink Counter - Dishwasher Right (Closed)",      room: "Kitchen 2", label: "Dishwasher (Right, Closed)", defaultVisible: false },
+      { fileName: "Kitchen 2 Sink Counter - Dishwasher Right (Open)",        room: "Kitchen 2", label: "Dishwasher (Right, Open)",   defaultVisible: false },
     ];
 
     const DOOR_SPECS = [
@@ -942,6 +1149,261 @@
     }
 
     // =========================================================================
+    // ORGANIZED SCENE ELEMENTS MENU (MATCHES SWEET HOME 3D / OBJ2GLTF NAMES)
+    // =========================================================================
+    const sceneElementEntries = []; // { config, normWords, normCompact, meshes: [], visible, checkboxEl, rowEl }
+    const roomGroupUpdaters = new Map();
+
+    function normalizeWords(str) {
+      return (str || "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+    }
+
+    function normalizeCompact(str) {
+      return (str || "").toLowerCase().replace(/[^a-z0-9]+/g, "");
+    }
+
+    function isObjectChainVisible(obj) {
+      let cur = obj;
+      while (cur) {
+        if (cur.visible === false) return false;
+        cur = cur.parent;
+      }
+      return true;
+    }
+
+    function getAncestorNames(obj, stopAt) {
+      const names = [];
+      let cur = obj;
+      while (cur && cur !== stopAt) {
+        if (cur.name) names.push(cur.name);
+        if (cur.userData && typeof cur.userData.name === "string" && cur.userData.name) {
+          names.push(cur.userData.name);
+        }
+        cur = cur.parent;
+      }
+      return names;
+    }
+
+    function setElementEntryVisible(entry, visible) {
+      entry.visible = Boolean(visible);
+      for (let i = 0; i < entry.meshes.length; i++) {
+        entry.meshes[i].visible = entry.visible;
+      }
+      if (entry.checkboxEl) {
+        entry.checkboxEl.checked = entry.visible;
+      }
+      const updater = roomGroupUpdaters.get(entry.config.room);
+      if (updater) updater();
+    }
+
+    function bindSceneElements(rootObj) {
+      sceneElementEntries.length = 0;
+      roomGroupUpdaters.clear();
+
+      // Prepare entries sorted longest-name-first for collision-free matching
+      const rawEntries = ELEMENT_MENU_CONFIG.map((cfg) => ({
+        config: cfg,
+        normWords: normalizeWords(cfg.fileName),
+        normCompact: normalizeCompact(cfg.fileName),
+        aliases: (cfg.aliases || []).map((a) => ({
+          words: normalizeWords(a),
+          compact: normalizeCompact(a),
+        })),
+        meshes: [],
+        visible: cfg.defaultVisible !== false,
+        checkboxEl: null,
+        rowEl: null,
+      }));
+      sceneElementEntries.push(...rawEntries);
+
+      const matchOrder = [...rawEntries].sort((a, b) => b.normWords.length - a.normWords.length);
+      const allDiscoveredNames = new Set();
+
+      rootObj.traverse((child) => {
+        if (child.name) allDiscoveredNames.add(child.name);
+        if (!child.isMesh) return;
+
+        const candidateNames = getAncestorNames(child, rootObj);
+        if (candidateNames.length === 0) return;
+
+        let matchedEntry = null;
+        for (let i = 0; i < matchOrder.length && !matchedEntry; i++) {
+          const entry = matchOrder[i];
+          const targets = [{ words: entry.normWords, compact: entry.normCompact }, ...entry.aliases];
+
+          for (let j = 0; j < candidateNames.length && !matchedEntry; j++) {
+            const nw = normalizeWords(candidateNames[j]);
+            const nc = normalizeCompact(candidateNames[j]);
+            for (let k = 0; k < targets.length; k++) {
+              const t = targets[k];
+              if (!t.words) continue;
+              const wordMatch =
+                nw === t.words ||
+                nw.startsWith(t.words + " ") ||
+                (" " + nw + " ").includes(" " + t.words + " ");
+              const compactMatch =
+                t.compact.length >= 6 &&
+                (nc === t.compact || nc.startsWith(t.compact));
+              if (wordMatch || compactMatch) {
+                matchedEntry = entry;
+                break;
+              }
+            }
+          }
+        }
+
+        if (matchedEntry) {
+          matchedEntry.meshes.push(child);
+          child.userData.elementLabel = matchedEntry.config.label;
+        }
+      });
+
+      // Apply default visibility for every matched item
+      sceneElementEntries.forEach((entry) => {
+        entry.meshes.forEach((m) => {
+          m.visible = entry.visible;
+        });
+      });
+
+      // Expose helper for quick inspection in browser DevTools console (F12)
+      window.listGlbNames = () => Array.from(allDiscoveredNames).sort();
+      const matchedCount = sceneElementEntries.filter((e) => e.meshes.length > 0).length;
+      const unmatched = sceneElementEntries.filter((e) => e.meshes.length === 0).map((e) => e.config.fileName);
+      console.info(`[Elements Menu] Matched ${matchedCount}/${sceneElementEntries.length} items in apartment.glb.`);
+      if (unmatched.length > 0) {
+        console.info("[Elements Menu] Items not found in current apartment.glb:", unmatched);
+        console.info("[Elements Menu] Tip: run listGlbNames() in this console to inspect all node names exported in apartment.glb.");
+      }
+
+      buildElementsMenuUI();
+    }
+
+    function buildElementsMenuUI() {
+      const groupsContainer = document.getElementById("elements-groups");
+      groupsContainer.innerHTML = "";
+
+      // Preserve room order from ELEMENT_MENU_CONFIG
+      const roomsMap = new Map();
+      sceneElementEntries.forEach((entry) => {
+        const room = entry.config.room || "Other";
+        if (!roomsMap.has(room)) roomsMap.set(room, []);
+        roomsMap.get(room).push(entry);
+      });
+
+      roomsMap.forEach((entries, roomName) => {
+        const groupEl = document.createElement("div");
+        groupEl.className = "elem-group";
+
+        const headerEl = document.createElement("div");
+        headerEl.className = "elem-group-header";
+
+        const leftEl = document.createElement("div");
+        leftEl.className = "elem-group-left";
+
+        const chevronEl = document.createElement("span");
+        chevronEl.className = "elem-chevron";
+        chevronEl.textContent = "▾";
+
+        const titleEl = document.createElement("span");
+        titleEl.className = "elem-group-name";
+        titleEl.textContent = roomName;
+
+        const countEl = document.createElement("span");
+        countEl.className = "elem-group-count";
+
+        leftEl.appendChild(chevronEl);
+        leftEl.appendChild(titleEl);
+        leftEl.appendChild(countEl);
+
+        const btnsEl = document.createElement("div");
+        btnsEl.className = "elem-group-btns";
+
+        const btnAll = document.createElement("button");
+        btnAll.className = "mini-btn";
+        btnAll.textContent = "All";
+        btnAll.title = `Show all ${roomName} elements`;
+        btnAll.addEventListener("click", (e) => {
+          e.stopPropagation();
+          entries.forEach((entry) => setElementEntryVisible(entry, true));
+        });
+
+        const btnNone = document.createElement("button");
+        btnNone.className = "mini-btn";
+        btnNone.textContent = "None";
+        btnNone.title = `Hide all ${roomName} elements`;
+        btnNone.addEventListener("click", (e) => {
+          e.stopPropagation();
+          entries.forEach((entry) => setElementEntryVisible(entry, false));
+        });
+
+        btnsEl.appendChild(btnAll);
+        btnsEl.appendChild(btnNone);
+
+        headerEl.appendChild(leftEl);
+        headerEl.appendChild(btnsEl);
+        headerEl.addEventListener("click", () => {
+          groupEl.classList.toggle("group-collapsed");
+        });
+
+        const listEl = document.createElement("div");
+        listEl.className = "elem-group-list";
+
+        const updateGroupCount = () => {
+          const active = entries.filter((e) => e.visible).length;
+          countEl.textContent = `${active}/${entries.length}`;
+        };
+        roomGroupUpdaters.set(roomName, updateGroupCount);
+
+        entries.forEach((entry) => {
+          const row = document.createElement("label");
+          row.className = "elem-item" + (entry.meshes.length === 0 ? " unmatched" : "");
+          row.title =
+            entry.meshes.length > 0
+              ? `${entry.config.fileName} (${entry.meshes.length} mesh${entry.meshes.length === 1 ? "" : "es"})`
+              : `Not found in apartment.glb: "${entry.config.fileName}" (ensure it is checked/visible in Sweet Home 3D before exporting OBJ)`;
+
+          const cb = document.createElement("input");
+          cb.type = "checkbox";
+          cb.checked = entry.visible;
+          cb.addEventListener("change", () => {
+            setElementEntryVisible(entry, cb.checked);
+            cb.blur();
+          });
+
+          const labelSpan = document.createElement("span");
+          labelSpan.className = "elem-item-label";
+          labelSpan.textContent = entry.config.label;
+
+          row.appendChild(cb);
+          row.appendChild(labelSpan);
+
+          if (entry.meshes.length === 0) {
+            const tag = document.createElement("span");
+            tag.className = "elem-missing-tag";
+            tag.textContent = "not in glb";
+            row.appendChild(tag);
+          }
+
+          entry.checkboxEl = cb;
+          entry.rowEl = row;
+          listEl.appendChild(row);
+        });
+
+        updateGroupCount();
+        groupEl.appendChild(headerEl);
+        groupEl.appendChild(listEl);
+        groupsContainer.appendChild(groupEl);
+      });
+    }
+
+    document.getElementById("btn-elem-all").addEventListener("click", () => {
+      sceneElementEntries.forEach((entry) => setElementEntryVisible(entry, true));
+    });
+    document.getElementById("btn-elem-default").addEventListener("click", () => {
+      sceneElementEntries.forEach((entry) => setElementEntryVisible(entry, entry.config.defaultVisible !== false));
+    });
+
+    // =========================================================================
     // NAVIGATION STATE (WALKTHROUGH + SMOOTH TRANSITIONS)
     // =========================================================================
     let mode = "walk";
@@ -1088,7 +1550,7 @@
         modelRoot.updateMatrixWorld(true);
 
         // Apply clipping plane, restore back-face culling to stop floor z-fighting,
-        // and lift flat textured floors by 2 mm
+        // and lift flat textured floors by 2 mm (and flat rugs by 4 mm so they stay above the floor)
         const meshBox = new THREE.Box3();
         modelRoot.traverse((child) => {
           if (child.isMesh) {
@@ -1107,10 +1569,11 @@
                 m.side = THREE.FrontSide;
               }
             });
-            if (hasTexture) {
+            const isRug = getAncestorNames(child, modelRoot).some((n) => normalizeWords(n).includes("rug"));
+            if (hasTexture || isRug) {
               meshBox.setFromObject(child);
-              if (meshBox.min.y > -0.05 && meshBox.max.y < 0.03 && (meshBox.max.y - meshBox.min.y) < 0.02) {
-                child.position.y += 0.002;
+              if (meshBox.min.y > -0.05 && meshBox.max.y < 0.04 && (meshBox.max.y - meshBox.min.y) < 0.03) {
+                child.position.y += isRug ? 0.004 : 0.002;
               }
             }
           }
@@ -1121,11 +1584,15 @@
         modelBox.getCenter(modelCenter);
         modelBox.getSize(modelSize);
 
+        // Bind toggleable elements from apartment.glb to the room-organized Elements menu
+        bindSceneElements(modelRoot);
+
         // Build all 18 interactive hinged door leaves inside the exported frames
         spawnInteractiveDoors();
 
         // Populate Room Buttons
         const roomsPanel = document.getElementById("rooms-panel");
+        const elementsPanel = document.getElementById("elements-panel");
         ROOM_PRESETS.forEach((preset) => {
           const btn = document.createElement("button");
           btn.className = "btn room-btn";
@@ -1133,13 +1600,23 @@
           btn.dataset.room = preset.name;
           btn.addEventListener("click", () => {
             flyToRoom(preset, false);
-            if (window.innerWidth < 720) roomsPanel.classList.add("collapsed");
+            if (window.innerWidth < 720) {
+              roomsPanel.classList.add("collapsed");
+              document.getElementById("btn-rooms-toggle").classList.remove("active");
+            }
           });
           roomsPanel.appendChild(btn);
         });
 
         flyToRoom(ROOM_PRESETS[0], true);
-        if (window.innerWidth < 720) roomsPanel.classList.add("collapsed");
+        if (window.innerWidth < 720) {
+          roomsPanel.classList.add("collapsed");
+          document.getElementById("btn-rooms-toggle").classList.remove("active");
+        }
+        if (window.innerWidth < 960) {
+          elementsPanel.classList.add("collapsed");
+          document.getElementById("btn-elements-toggle").classList.remove("active");
+        }
 
         progressBar.style.width = "100%";
         loaderEl.classList.add("hidden");
@@ -1248,7 +1725,7 @@
       ndc.y = -(e.clientY / window.innerHeight) * 2 + 1;
       raycaster.setFromCamera(ndc, camera);
       const hits = raycaster.intersectObject(modelRoot, true);
-      const floorHit = hits.find((h) => h.point.y < modelBox.min.y + 0.35 && h.distance > 0.3 && h.distance < 18);
+      const floorHit = hits.find((h) => isObjectChainVisible(h.object) && h.point.y < modelBox.min.y + 0.35 && h.distance > 0.3 && h.distance < 18);
       if (floorHit) {
         transition = {
           startPos: camera.position.clone(),
@@ -1381,7 +1858,24 @@
     document.getElementById("btn-ceiling").addEventListener("click", () => setCeilingsHidden(!ceilingsHidden));
     document.getElementById("btn-doors-preset").addEventListener("click", cycleDoorsPreset);
     document.getElementById("btn-rooms-toggle").addEventListener("click", () => {
-      document.getElementById("rooms-panel").classList.toggle("collapsed");
+      const rp = document.getElementById("rooms-panel");
+      const ep = document.getElementById("elements-panel");
+      const collapsed = rp.classList.toggle("collapsed");
+      document.getElementById("btn-rooms-toggle").classList.toggle("active", !collapsed);
+      if (!collapsed && window.innerWidth < 720) {
+        ep.classList.add("collapsed");
+        document.getElementById("btn-elements-toggle").classList.remove("active");
+      }
+    });
+    document.getElementById("btn-elements-toggle").addEventListener("click", () => {
+      const ep = document.getElementById("elements-panel");
+      const rp = document.getElementById("rooms-panel");
+      const collapsed = ep.classList.toggle("collapsed");
+      document.getElementById("btn-elements-toggle").classList.toggle("active", !collapsed);
+      if (!collapsed && window.innerWidth < 720) {
+        rp.classList.add("collapsed");
+        document.getElementById("btn-rooms-toggle").classList.remove("active");
+      }
     });
     document.getElementById("btn-reset").addEventListener("click", () => {
       if (mode === "orbit") {
