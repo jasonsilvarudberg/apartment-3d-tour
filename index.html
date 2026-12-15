@@ -212,12 +212,47 @@
       padding: 8px;
       gap: 8px;
       z-index: 20;
-      transition: transform 0.22s ease, opacity 0.22s ease;
+      visibility: visible;
+      transition: transform 0.22s ease, opacity 0.22s ease, visibility 0.22s ease;
     }
     .elements-panel.collapsed {
-      transform: translateX(300px);
+      transform: translateX(310px);
       opacity: 0;
+      visibility: hidden;
       pointer-events: none;
+    }
+    .elements-reopen-tab {
+      position: fixed;
+      top: 68px;
+      right: 14px;
+      z-index: 20;
+      pointer-events: auto;
+      background: rgba(20, 23, 29, 0.86);
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      border-radius: 10px;
+      color: #e5e7eb;
+      font-size: 0.80rem;
+      font-weight: 600;
+      padding: 7px 11px;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+      transition: opacity 0.18s ease, transform 0.18s ease, visibility 0.18s ease, background 0.15s ease;
+    }
+    .elements-reopen-tab:hover {
+      background: #2563eb;
+      border-color: rgba(147, 197, 253, 0.5);
+      color: #ffffff;
+    }
+    .elements-reopen-tab.hidden {
+      opacity: 0;
+      visibility: hidden;
+      pointer-events: none;
+      transform: translateX(24px);
     }
     .elements-topbar {
       display: flex;
@@ -253,6 +288,15 @@
     .mini-btn:hover {
       background: rgba(59, 130, 246, 0.25);
       border-color: rgba(147, 197, 253, 0.45);
+      color: #ffffff;
+    }
+    .mini-btn-hide {
+      padding: 2px 7px;
+      font-weight: 600;
+    }
+    .mini-btn-hide:hover {
+      background: rgba(239, 68, 68, 0.26);
+      border-color: rgba(252, 165, 165, 0.5);
       color: #ffffff;
     }
     .elem-group {
@@ -432,6 +476,7 @@
       .help-pill { display: none; }
       .rooms-panel { width: 176px; top: 64px; }
       .elements-panel { width: 248px; top: 108px; max-height: calc(100vh - 220px); }
+      .elements-reopen-tab { top: 108px; }
       .btn { padding: 6px 9px; font-size: 0.78rem; }
       .hud-slider { width: 56px; }
       .slider-readout { min-width: 38px; padding: 4px 5px; font-size: 0.76rem; }
@@ -461,7 +506,7 @@
   <div class="hud-top">
     <div class="panel">
       <button id="btn-rooms-toggle" class="btn active" title="Show or hide room list">Rooms</button>
-      <button id="btn-elements-toggle" class="btn active" title="Show or hide toggleable 3D elements">Elements</button>
+      <button id="btn-elements-toggle" class="btn active" title="Show or hide Elements panel (Shortcut: M)" aria-expanded="true" aria-controls="elements-panel">Elements</button>
       <div class="divider"></div>
       <button id="btn-walk" class="btn active">Walkthrough</button>
       <button id="btn-orbit" class="btn">Dollhouse</button>
@@ -491,16 +536,19 @@
     <div class="rooms-header">Jump to Room</div>
   </div>
 
-  <div id="elements-panel" class="panel elements-panel">
+  <div id="elements-panel" class="panel elements-panel" aria-hidden="false">
     <div class="elements-topbar">
       <span class="elements-title">Elements</span>
       <div class="elements-actions">
         <button id="btn-elem-all" class="mini-btn" title="Show all listed elements">All</button>
         <button id="btn-elem-default" class="mini-btn" title="Restore default visibility">Default</button>
+        <button id="btn-elem-hide" class="mini-btn mini-btn-hide" title="Hide Elements panel (Shortcut: M)" aria-label="Hide Elements panel">Hide &times;</button>
       </div>
     </div>
     <div id="elements-groups"></div>
   </div>
+
+  <button id="btn-elements-reopen" class="elements-reopen-tab hidden" title="Show Elements panel (Shortcut: M)" aria-label="Show Elements panel">&#9664; Elements</button>
 
   <div class="hud-bottom">
     <div id="help-text" class="help-pill">
@@ -1613,10 +1661,8 @@
           roomsPanel.classList.add("collapsed");
           document.getElementById("btn-rooms-toggle").classList.remove("active");
         }
-        if (window.innerWidth < 960) {
-          elementsPanel.classList.add("collapsed");
-          document.getElementById("btn-elements-toggle").classList.remove("active");
-        }
+        setElementsPanelVisible(window.innerWidth >= 960);
+        updateSidebarOffsets();
 
         progressBar.style.width = "100%";
         loaderEl.classList.add("hidden");
@@ -1811,6 +1857,11 @@
           setFov(camera.fov - 5); // Zoom in (narrower FOV)
           return;
         }
+        if (e.code === "KeyM") {
+          const ep = document.getElementById("elements-panel");
+          setElementsPanelVisible(ep.classList.contains("collapsed"));
+          return;
+        }
       }
       if (e.code.startsWith("Arrow")) e.preventDefault();
       switch (e.code) {
@@ -1857,25 +1908,57 @@
     document.getElementById("btn-orbit").addEventListener("click", () => setMode("orbit"));
     document.getElementById("btn-ceiling").addEventListener("click", () => setCeilingsHidden(!ceilingsHidden));
     document.getElementById("btn-doors-preset").addEventListener("click", cycleDoorsPreset);
-    document.getElementById("btn-rooms-toggle").addEventListener("click", () => {
+    function setElementsPanelVisible(visible) {
+      const ep = document.getElementById("elements-panel");
+      const rp = document.getElementById("rooms-panel");
+      const topBtn = document.getElementById("btn-elements-toggle");
+      const reopenTab = document.getElementById("btn-elements-reopen");
+      const isHidden = !visible;
+
+      ep.classList.toggle("collapsed", isHidden);
+      ep.setAttribute("aria-hidden", String(isHidden));
+      topBtn.classList.toggle("active", visible);
+      topBtn.setAttribute("aria-expanded", String(visible));
+      reopenTab.classList.toggle("hidden", visible);
+
+      if (visible && window.innerWidth < 720) {
+        rp.classList.add("collapsed");
+        document.getElementById("btn-rooms-toggle").classList.remove("active");
+      }
+    }
+
+    function updateSidebarOffsets() {
+      const hudTop = document.querySelector(".hud-top");
+      if (!hudTop) return;
+      const topPx = Math.max(68, Math.ceil(hudTop.getBoundingClientRect().bottom + 10));
       const rp = document.getElementById("rooms-panel");
       const ep = document.getElementById("elements-panel");
+      const reopenTab = document.getElementById("btn-elements-reopen");
+      rp.style.top = topPx + "px";
+      rp.style.maxHeight = `calc(100vh - ${topPx + 82}px)`;
+      ep.style.top = topPx + "px";
+      ep.style.maxHeight = `calc(100vh - ${topPx + 116}px)`;
+      reopenTab.style.top = topPx + "px";
+    }
+    updateSidebarOffsets();
+
+    document.getElementById("btn-rooms-toggle").addEventListener("click", () => {
+      const rp = document.getElementById("rooms-panel");
       const collapsed = rp.classList.toggle("collapsed");
       document.getElementById("btn-rooms-toggle").classList.toggle("active", !collapsed);
       if (!collapsed && window.innerWidth < 720) {
-        ep.classList.add("collapsed");
-        document.getElementById("btn-elements-toggle").classList.remove("active");
+        setElementsPanelVisible(false);
       }
     });
     document.getElementById("btn-elements-toggle").addEventListener("click", () => {
       const ep = document.getElementById("elements-panel");
-      const rp = document.getElementById("rooms-panel");
-      const collapsed = ep.classList.toggle("collapsed");
-      document.getElementById("btn-elements-toggle").classList.toggle("active", !collapsed);
-      if (!collapsed && window.innerWidth < 720) {
-        rp.classList.add("collapsed");
-        document.getElementById("btn-rooms-toggle").classList.remove("active");
-      }
+      setElementsPanelVisible(ep.classList.contains("collapsed"));
+    });
+    document.getElementById("btn-elem-hide").addEventListener("click", () => {
+      setElementsPanelVisible(false);
+    });
+    document.getElementById("btn-elements-reopen").addEventListener("click", () => {
+      setElementsPanelVisible(true);
     });
     document.getElementById("btn-reset").addEventListener("click", () => {
       if (mode === "orbit") {
@@ -1889,6 +1972,7 @@
       camera.aspect = window.innerWidth / window.innerHeight;
       camera.updateProjectionMatrix();
       renderer.setSize(window.innerWidth, window.innerHeight);
+      updateSidebarOffsets();
     });
 
     // =========================================================================
